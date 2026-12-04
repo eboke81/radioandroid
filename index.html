@@ -131,6 +131,10 @@
         body.desktop #btn-cast { order: 8; }
         body.desktop #dock-vol { order: 9; flex: 0 1 200px; }
         body.desktop #vol-text { display: inline !important; }
+        body.desktop #btn-eq { order: 6; }
+        body.desktop #dock-progress { position: absolute; left: 50%; transform: translateX(-50%); bottom: 8px; width: min(520px, 38%); margin: 0; }
+        body.desktop.local-playing #btn-prev, body.desktop.local-playing #btn-main-play, body.desktop.local-playing #btn-next { transform: translateY(-11px); }
+        body.desktop.local-playing #btn-main-play { width: 46px; height: 46px; }
 
         /* Tarjetas en cuadrícula */
         .tile .tile-play { opacity: 0; transform: translateY(8px); transition: all .2s ease; }
@@ -145,6 +149,8 @@
     <!-- Motor HTML5 Audio -->
     <!-- Sin crossorigin: así los streams sin cabeceras CORS también suenan -->
     <audio id="audio-engine" preload="none"></audio>
+    <!-- Motor para Mis MP3 (pasa por el ecualizador) -->
+    <audio id="local-engine" preload="auto"></audio>
 
     <!-- CABECERA FIJA -->
     <header id="app-header" class="sticky top-0 z-30 bg-[#070b14]/90 backdrop-blur-xl border-b border-slate-800/80 px-4 pt-3.5 pb-3">
@@ -357,6 +363,12 @@
             </div>
 
             <!-- Fila Inferior: Anterior / Siguiente + Control de Volumen Deslizante -->
+            <!-- Barra de progreso (Mis MP3) -->
+            <div id="dock-progress" class="hidden mt-2.5 flex items-center gap-2 text-[10px] font-mono text-slate-400">
+                <span id="pg-cur" class="w-9 text-right">0:00</span>
+                <input type="range" id="pg-seek" min="0" max="100" step="0.1" value="0" class="vol-slider flex-1" aria-label="Posición de la canción">
+                <span id="pg-dur" class="w-9">0:00</span>
+            </div>
             <div id="dock-row2" class="mt-3 pt-2.5 border-t border-slate-800/80 flex items-center justify-between gap-1.5">
                 <div id="dock-nav" class="flex items-center gap-1">
                     <button id="btn-prev" onclick="playPrevious()" title="Emisora anterior" class="p-2 rounded-xl text-slate-300 hover:text-white hover:bg-slate-800/80 active:scale-90 transition">
@@ -366,6 +378,11 @@
                         <svg class="w-5 h-5" fill="currentColor" viewBox="0 0 24 24"><path d="M6 18l8.5-6L6 6v12zM16 6v12h2V6h-2z"/></svg>
                     </button>
                 </div>
+
+                <!-- Ecualizador -->
+                <button id="btn-eq" onclick="openEq()" title="Ecualizador" class="p-2 rounded-xl text-slate-300 hover:text-white hover:bg-slate-800/80 active:scale-90 transition">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" d="M4 21v-6M4 11V3M12 21v-9M12 8V3M20 21v-4M20 13V3M1 15h6M9 8h6M17 17h6"/></svg>
+                </button>
 
                 <!-- Me gusta la canción que suena -->
                 <button id="btn-like" onclick="likeCurrentSong()" title="Guardar esta canción en Mis canciones" class="p-2 rounded-xl text-slate-600 hover:bg-slate-800/80 active:scale-90 transition" disabled>
@@ -470,6 +487,7 @@
                 <button onclick="closeModal('modal-menu'); openLiked()" class="w-full text-left px-3.5 py-3 rounded-xl bg-slate-950 border border-slate-800 hover:border-cyan-500/50 text-sm font-semibold">❤️ Mis canciones</button>
                 <button onclick="closeModal('modal-menu'); openHistory()" class="w-full text-left px-3.5 py-3 rounded-xl bg-slate-950 border border-slate-800 hover:border-cyan-500/50 text-sm font-semibold">🕘 Canciones que han sonado</button>
                 <button onclick="closeModal('modal-menu'); openCarMode()" class="w-full text-left px-3.5 py-3 rounded-xl bg-slate-950 border border-slate-800 hover:border-cyan-500/50 text-sm font-semibold">🚗 Modo coche</button>
+                <button onclick="closeModal('modal-menu'); openEq()" class="w-full text-left px-3.5 py-3 rounded-xl bg-slate-950 border border-slate-800 hover:border-cyan-500/50 text-sm font-semibold">🎚️ Ecualizador (Mis MP3)</button>
                 <button onclick="closeModal('modal-menu'); openModal('modal-add')" class="w-full text-left px-3.5 py-3 rounded-xl bg-slate-950 border border-slate-800 hover:border-cyan-500/50 text-sm font-semibold">➕ Añadir emisora</button>
                 <button onclick="exportBackup()" class="w-full text-left px-3.5 py-3 rounded-xl bg-slate-950 border border-slate-800 hover:border-cyan-500/50 text-sm font-semibold">💾 Guardar copia de seguridad</button>
                 <button onclick="document.getElementById('import-file').click()" class="w-full text-left px-3.5 py-3 rounded-xl bg-slate-950 border border-slate-800 hover:border-cyan-500/50 text-sm font-semibold">📂 Cargar copia de seguridad</button>
@@ -515,6 +533,24 @@
                 <button onclick="copyLikedList()" class="py-2.5 rounded-xl bg-slate-800 text-slate-200 hover:bg-slate-700 text-xs font-bold">📋 Copiar lista</button>
                 <button onclick="shareLikedList()" class="py-2.5 rounded-xl bg-cyan-500 text-slate-950 hover:bg-cyan-400 text-xs font-extrabold">📤 Compartir lista</button>
             </div>
+        </div>
+    </div>
+
+    <!-- MODAL: ECUALIZADOR -->
+    <div id="modal-eq" class="hidden fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-end sm:items-center justify-center p-4" onclick="if (event.target === this) closeModal('modal-eq')">
+        <div class="bg-slate-900 border border-slate-800 w-full max-w-md rounded-2xl p-4 shadow-2xl max-h-[88vh] overflow-y-auto">
+            <div class="flex items-center justify-between mb-1 px-1">
+                <h3 class="text-base font-bold text-white">🎚️ Ecualizador</h3>
+                <div class="flex items-center gap-2">
+                    <label class="flex items-center gap-2 text-xs font-bold text-slate-300 cursor-pointer">
+                        <input type="checkbox" id="eq-on" onchange="setEqEnabled(this.checked)" class="w-4 h-4 accent-emerald-500"> Activado
+                    </label>
+                    <button onclick="closeModal('modal-eq')" class="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800">✕</button>
+                </div>
+            </div>
+            <p class="text-[11px] text-slate-500 px-1 mb-3">Se aplica a <b>Mis MP3</b>. Las emisoras de radio no permiten procesar su sonido desde una web.</p>
+            <div id="eq-presets" class="flex flex-wrap gap-1.5 mb-4"></div>
+            <div id="eq-bands" class="space-y-2"></div>
         </div>
     </div>
 
@@ -781,7 +817,14 @@
         let sleepInterval = null;
         let sleepSecondsLeft = 0;
 
-        const audioEl = document.getElementById('audio-engine');
+        const radioEl = document.getElementById('audio-engine');
+        const localEl = document.getElementById('local-engine');
+        let audioEl = radioEl; // el motor activo (radio o Mis MP3)
+
+        // Escucha eventos en los dos motores, pero solo atiende los del activo
+        function addAudioListener(type, fn) {
+            [radioEl, localEl].forEach(el => el.addEventListener(type, ev => { if (el === audioEl) fn(ev); }));
+        }
 
         // =========================================================================
         // 2. INICIALIZACIÓN Y ALMACENAMIENTO LOCAL
@@ -801,7 +844,7 @@
             const savedVol = localStorage.getItem('mi_radio_vol_v7');
             if (savedVol !== null) {
                 const v = parseFloat(savedVol);
-                audioEl.volume = v;
+                radioEl.volume = localEl.volume = v;
                 updateVolumeUI(v);
             }
         }
@@ -1239,7 +1282,7 @@
                         (active ? 'bg-cyan-500 text-slate-950 shadow' : 'text-slate-400 hover:text-white hover:bg-slate-800');
                 });
                 document.getElementById('list-title').textContent = q ? `Mis MP3: "${q}"` : 'Mis MP3';
-                document.getElementById('list-count').textContent = mp3Tracks.length ? `${mp3Tracks.length} canciones` : '';
+                document.getElementById('list-count').textContent = mp3Tracks.length ? `${mp3Tracks.length} ${mp3Tracks.length === 1 ? 'canción' : 'canciones'}` : '';
                 renderRegionSelector(false);
                 document.getElementById('btn-onair').classList.add('hidden');
                 document.getElementById('recent-wrap').classList.add('hidden');
@@ -1334,7 +1377,12 @@
             hideToast();
             stopMetadataEngine();
 
-            if (localMode) { localMode = false; audioEl.pause(); audioEl.removeAttribute('src'); }
+            if (localMode) {
+                localMode = false;
+                localEl.pause(); localEl.removeAttribute('src'); localEl.load();
+                audioEl = radioEl;
+                showProgressBar(false);
+            }
             wantPlaying = true;
             streamEstablished = false;
             reconnectTries = 0;
@@ -1620,7 +1668,7 @@
         }
 
         function bindAudioEvents() {
-            audioEl.addEventListener('playing', () => {
+            addAudioListener('playing', () => {
                 try { if (!localMode) localStorage.setItem(WAS_PLAYING_KEY, currentStationId || ''); } catch (e) {}
                 streamAttemptSucceeded();
                 isPlaying = true;
@@ -1629,7 +1677,7 @@
                 if ('mediaSession' in navigator) navigator.mediaSession.playbackState = 'playing';
             });
 
-            audioEl.addEventListener('waiting', () => {
+            addAudioListener('waiting', () => {
                 setDockPlaybackState('loading');
                 // Si se queda cargando más de 15 s, tratarlo como corte de señal
                 clearTimeout(waitingWatchdog);
@@ -1641,20 +1689,20 @@
                 }, 15000);
             });
 
-            audioEl.addEventListener('ended', () => {
+            addAudioListener('ended', () => {
                 if (localMode) { localNext(true); return; }
                 const station = findStation(currentStationId);
                 if (station && wantPlaying) streamAttemptFailed(station, streamAttemptId);
             });
 
-            audioEl.addEventListener('pause', () => {
+            addAudioListener('pause', () => {
                 isPlaying = false;
                 if (!wantPlaying) setDockPlaybackState('paused');
                 renderAllLists();
                 if ('mediaSession' in navigator) navigator.mediaSession.playbackState = 'paused';
             });
 
-            audioEl.addEventListener('error', () => {
+            addAudioListener('error', () => {
                 if (localMode) {
                     if (!audioEl.getAttribute('src')) return;
                     showToast('No se puede reproducir este archivo. Paso al siguiente.', 'error');
@@ -2555,14 +2603,14 @@
         const volSlider = document.getElementById('vol-slider');
         volSlider.addEventListener('input', (e) => {
             const val = parseFloat(e.target.value);
-            audioEl.volume = val;
-            audioEl.muted = (val === 0);
+            radioEl.volume = localEl.volume = val;
+            radioEl.muted = localEl.muted = (val === 0);
             localStorage.setItem('mi_radio_vol_v7', val);
             updateVolumeUI(val);
         });
 
         function toggleMute() {
-            audioEl.muted = !audioEl.muted;
+            radioEl.muted = localEl.muted = !audioEl.muted;
             updateVolumeUI(audioEl.muted ? 0 : audioEl.volume);
         }
 
@@ -3538,7 +3586,7 @@
                 mp3Tracks.push({
                     id: 'loc' + mp3Tracks.length + '_' + Date.now().toString(36),
                     file: x.file, path: x.path,
-                    title: tags.title || (fromName.length > 1 ? fromName.slice(1).join(' - ') : base),
+                    title: tags.title || (fromName.length > 1 ? fromName.slice(1).join(' - ') : (fromName[0] || base)),
                     artist, albumArtist, album, albumKey,
                     trackNo: tags.trackNo || (parseInt(base, 10) || 0),
                     discNo: tags.discNo || 1,
@@ -3704,7 +3752,7 @@
                 <div class="flex gap-2 mb-3">
                     <button onclick="playMp3List(false)" class="px-4 py-2 rounded-full bg-emerald-500 text-black text-xs font-extrabold hover:scale-[1.03]">▶ Reproducir</button>
                     <button onclick="playMp3List(true)" class="px-4 py-2 rounded-full bg-slate-800 text-white text-xs font-bold hover:bg-slate-700">🔀 Aleatorio</button>
-                    <span class="ml-auto self-center text-[11px] text-slate-500">${list.length} canciones</span>
+                    <span class="ml-auto self-center text-[11px] text-slate-500">${list.length} ${list.length === 1 ? 'canción' : 'canciones'}</span>
                 </div>
                 <div class="space-y-0.5">` + shown.map((t, i) => `
                     <button onclick="playMp3At(${i})" class="w-full flex items-center gap-3 p-2 rounded-lg text-left ${t.id === curId ? 'bg-slate-800/90' : 'hover:bg-slate-800/50'}">
@@ -3754,8 +3802,12 @@
             updateNowPlayingUI(`${t.artist} · ${t.album}`, 'Mis MP3');
             setDockPlaybackState('loading');
 
-            audioEl.src = localUrl;
-            audioEl.play().catch(() => { wantPlaying = false; setDockPlaybackState('paused'); });
+            audioEl = localEl;
+            if (eqEnabled) ensureEqGraph();
+            if (eqCtx && eqCtx.state === 'suspended') eqCtx.resume();
+            localEl.src = localUrl;
+            localEl.play().catch(() => { wantPlaying = false; setDockPlaybackState('paused'); });
+            showProgressBar(true);
 
             if ('mediaSession' in navigator) {
                 navigator.mediaSession.metadata = new MediaMetadata({
@@ -3776,6 +3828,142 @@
             if (audioEl.currentTime > 3 || mp3Index <= 0) { audioEl.currentTime = 0; if (audioEl.paused) audioEl.play().catch(() => {}); return; }
             playLocalTrack(mp3Index - 1);
         }
+
+        // =========================================================================
+        // 22. BARRA DE PROGRESO (Mis MP3)
+        // =========================================================================
+        const pgSeek = document.getElementById('pg-seek');
+        let pgDragging = false;
+        const fmtTime = s => { if (!isFinite(s) || s < 0) return '0:00'; s = Math.floor(s); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
+
+        function showProgressBar(on) {
+            document.getElementById('dock-progress').classList.toggle('hidden', !on);
+            document.body.classList.toggle('local-playing', !!on);
+            if (!on) { pgSeek.value = 0; document.getElementById('pg-cur').textContent = '0:00'; document.getElementById('pg-dur').textContent = '0:00'; }
+        }
+        function paintProgress() {
+            if (!localMode) return;
+            const d = localEl.duration, c = localEl.currentTime;
+            document.getElementById('pg-dur').textContent = fmtTime(d);
+            if (!pgDragging) {
+                document.getElementById('pg-cur').textContent = fmtTime(c);
+                pgSeek.value = d ? (c / d) * 100 : 0;
+            }
+            pgSeek.style.background = `linear-gradient(90deg, #10b981 ${pgSeek.value}%, transparent ${pgSeek.value}%)`;
+            pgSeek.style.borderRadius = '999px';
+            if ('mediaSession' in navigator && navigator.mediaSession.setPositionState && isFinite(d) && d > 0) {
+                try { navigator.mediaSession.setPositionState({ duration: d, position: Math.min(c, d), playbackRate: 1 }); } catch (e) {}
+            }
+        }
+        ['timeupdate', 'loadedmetadata', 'durationchange'].forEach(t => localEl.addEventListener(t, paintProgress));
+        pgSeek.addEventListener('input', () => {
+            pgDragging = true;
+            if (isFinite(localEl.duration)) document.getElementById('pg-cur').textContent = fmtTime(localEl.duration * pgSeek.value / 100);
+        });
+        pgSeek.addEventListener('change', () => {
+            if (isFinite(localEl.duration)) localEl.currentTime = localEl.duration * pgSeek.value / 100;
+            pgDragging = false;
+            paintProgress();
+        });
+        // Avanzar/retroceder desde la pantalla de bloqueo
+        if ('mediaSession' in navigator) {
+            try {
+                navigator.mediaSession.setActionHandler('seekto', d => { if (localMode && d.seekTime != null) { localEl.currentTime = d.seekTime; paintProgress(); } });
+                navigator.mediaSession.setActionHandler('seekbackward', d => { if (localMode) localEl.currentTime = Math.max(0, localEl.currentTime - (d.seekOffset || 10)); });
+                navigator.mediaSession.setActionHandler('seekforward', d => { if (localMode) localEl.currentTime = Math.min(localEl.duration || 0, localEl.currentTime + (d.seekOffset || 10)); });
+            } catch (e) {}
+        }
+
+        // =========================================================================
+        // 23. ECUALIZADOR (Web Audio, 10 bandas) — solo Mis MP3
+        // =========================================================================
+        const EQ_FREQS = [32, 64, 125, 250, 500, 1000, 2000, 4000, 8000, 16000];
+        const EQ_PRESETS = {
+            'Plano':    [0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+            'Pop':      [-1, 0, 2, 4, 5, 4, 2, 0, -1, -1],
+            'Rock':     [5, 4, 3, 1, -1, -1, 1, 3, 4, 5],
+            'Dance':    [6, 5, 2, 0, 0, -2, -1, 0, 4, 5],
+            'Graves +': [7, 6, 5, 3, 1, 0, 0, 0, 0, 0],
+            'Agudos +': [0, 0, 0, 0, 0, 1, 3, 5, 6, 7],
+            'Voz':      [-3, -2, -1, 1, 4, 5, 4, 2, 0, -1],
+            'Clásica':  [4, 3, 2, 1, -1, -1, 0, 2, 3, 4],
+            'Jazz':     [3, 2, 1, 2, -1, -1, 0, 1, 2, 3]
+        };
+        const EQ_KEY = 'mi_radio_eq_v1';
+        let eqEnabled = false, eqGains = [...EQ_PRESETS['Plano']], eqPreset = 'Plano';
+        try {
+            const saved = JSON.parse(localStorage.getItem(EQ_KEY) || 'null');
+            if (saved && Array.isArray(saved.gains) && saved.gains.length === 10) { eqEnabled = !!saved.on; eqGains = saved.gains; eqPreset = saved.preset || ''; }
+        } catch (e) {}
+        let eqCtx = null, eqFilters = [], eqPre = null;
+
+        function saveEq() { try { localStorage.setItem(EQ_KEY, JSON.stringify({ on: eqEnabled, gains: eqGains, preset: eqPreset })); } catch (e) {} }
+
+        // Se crea la primera vez que hace falta (requiere un toque del usuario)
+        function ensureEqGraph() {
+            if (eqCtx) return true;
+            try {
+                const Ctx = window.AudioContext || window.webkitAudioContext;
+                eqCtx = new Ctx();
+                const src = eqCtx.createMediaElementSource(localEl);
+                eqPre = eqCtx.createGain();
+                eqFilters = EQ_FREQS.map((f, i) => {
+                    const b = eqCtx.createBiquadFilter();
+                    b.type = i === 0 ? 'lowshelf' : i === EQ_FREQS.length - 1 ? 'highshelf' : 'peaking';
+                    b.frequency.value = f;
+                    b.Q.value = 1.1;
+                    return b;
+                });
+                let node = src.connect(eqPre);
+                eqFilters.forEach(b => { node = node.connect(b); });
+                node.connect(eqCtx.destination);
+                applyEq();
+                return true;
+            } catch (e) { eqCtx = null; return false; }
+        }
+
+        function applyEq() {
+            if (!eqCtx) return;
+            const gains = eqEnabled ? eqGains : eqGains.map(() => 0);
+            eqFilters.forEach((b, i) => b.gain.setTargetAtTime(gains[i], eqCtx.currentTime, 0.02));
+            // Bajar un poco la entrada si hay realces, para que no sature
+            const maxBoost = Math.max(0, ...gains);
+            eqPre.gain.setTargetAtTime(Math.pow(10, -maxBoost * 0.75 / 20), eqCtx.currentTime, 0.02);
+        }
+
+        function setEqEnabled(on) {
+            eqEnabled = on;
+            if (on) { ensureEqGraph(); if (eqCtx && eqCtx.state === 'suspended') eqCtx.resume(); }
+            applyEq(); saveEq(); renderEq();
+        }
+        function setEqPreset(name) {
+            eqPreset = name; eqGains = [...EQ_PRESETS[name]];
+            if (!eqEnabled) { eqEnabled = true; ensureEqGraph(); }
+            applyEq(); saveEq(); renderEq();
+        }
+        function setEqBand(i, v) {
+            eqGains[i] = parseFloat(v); eqPreset = '';
+            if (!eqEnabled) { eqEnabled = true; ensureEqGraph(); }
+            applyEq(); saveEq();
+            document.getElementById('eq-val-' + i).textContent = (eqGains[i] > 0 ? '+' : '') + eqGains[i] + ' dB';
+            document.getElementById('eq-on').checked = true;
+            document.querySelectorAll('#eq-presets button').forEach(b => b.className = eqChipClass(false));
+        }
+        const eqChipClass = active => 'px-3 py-1.5 rounded-full text-xs font-bold ' + (active ? 'bg-emerald-500 text-black' : 'bg-slate-800 text-slate-300 hover:bg-slate-700');
+        const fLabel = f => f >= 1000 ? (f / 1000) + 'k' : String(f);
+
+        function renderEq() {
+            document.getElementById('eq-on').checked = eqEnabled;
+            document.getElementById('eq-presets').innerHTML = Object.keys(EQ_PRESETS).map(n =>
+                `<button onclick="setEqPreset('${n}')" class="${eqChipClass(eqEnabled && eqPreset === n)}">${n}</button>`).join('');
+            document.getElementById('eq-bands').innerHTML = EQ_FREQS.map((f, i) => `
+                <div class="flex items-center gap-3 ${eqEnabled ? '' : 'opacity-50'}">
+                    <span class="w-10 text-right text-[11px] font-mono text-slate-400">${fLabel(f)}Hz</span>
+                    <input type="range" min="-12" max="12" step="1" value="${eqGains[i]}" oninput="setEqBand(${i}, this.value)" class="vol-slider flex-1">
+                    <span id="eq-val-${i}" class="w-12 text-[11px] font-mono text-slate-300">${eqGains[i] > 0 ? '+' : ''}${eqGains[i]} dB</span>
+                </div>`).join('');
+        }
+        function openEq() { renderEq(); openModal('modal-eq'); }
 
         // =========================================================================
         // 8. UTILIDADES
