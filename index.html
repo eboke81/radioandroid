@@ -110,6 +110,7 @@
         body.desktop #app-header { background: rgba(7, 11, 20, .92); padding: 14px 28px; }
         body.desktop #header-top { max-width: none; flex-direction: row-reverse; justify-content: space-between; }
         body.desktop #search-wrap { max-width: 420px; margin: -44px 0 0 0; }
+        body.desktop #btn-mp3 { display: none !important; }
         body.desktop main { max-width: none !important; padding: 20px 28px 130px !important; }
         body.desktop #list-title { font-size: 26px; font-weight: 900; text-transform: none; letter-spacing: -0.02em; color: #fff; }
         body.desktop #station-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(168px, 1fr)); gap: 18px; }
@@ -157,22 +158,22 @@
         <div id="header-top" class="max-w-xl mx-auto flex items-center justify-between gap-2">
             <!-- Marca -->
             <div id="header-brand" class="flex items-center gap-2.5 min-w-0">
-                <div class="w-10 h-10 rounded-2xl bg-gradient-to-br from-blue-600 via-cyan-500 to-teal-500 flex items-center justify-center shadow-lg shadow-blue-500/20 shrink-0">
+                <div class="w-9 h-9 sm:w-10 sm:h-10 rounded-2xl bg-gradient-to-br from-blue-600 via-cyan-500 to-teal-500 flex items-center justify-center shadow-lg shadow-blue-500/20 shrink-0">
                     <svg class="w-5 h-5 text-white" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24">
                         <path stroke-linecap="round" stroke-linejoin="round" d="M8.111 16.404a5.5 5.5 0 017.778 0M12 20h.01m-7.08-7.071c3.904-3.905 10.236-3.905 14.14 0M1.394 9.393c5.857-5.857 15.355-5.857 21.213 0" />
                     </svg>
                 </div>
                 <div class="truncate">
-                    <h1 class="text-lg font-extrabold tracking-tight text-white leading-none">Mi Radio FM</h1>
-                    <p class="text-[11px] text-slate-400 font-medium mt-1">Streaming &amp; RDS en tiempo real</p>
+                    <h1 class="text-base sm:text-lg font-extrabold tracking-tight text-white leading-none whitespace-nowrap">Mi Radio FM</h1>
+                    <p class="hidden sm:block text-[11px] text-slate-400 font-medium mt-1">Streaming &amp; RDS en tiempo real</p>
                 </div>
             </div>
 
             <!-- Botones de Cabecera -->
-            <div class="flex items-center gap-1.5 shrink-0">
+            <div class="flex items-center gap-1 sm:gap-1.5 shrink-0">
                 <!-- Temporizador de apagado (Sleep Timer) -->
                 <button onclick="openModal('modal-timer')" id="btn-sleep-timer" title="Temporizador de apagado"
-                    class="relative p-2.5 rounded-xl bg-slate-900 border border-slate-800 text-slate-300 hover:text-cyan-400 hover:border-cyan-500/40 active:scale-95 transition">
+                    class="relative p-2 sm:p-2.5 rounded-xl bg-slate-900 border border-slate-800 text-slate-300 hover:text-cyan-400 hover:border-cyan-500/40 active:scale-95 transition">
                     <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
                         <path stroke-linecap="round" stroke-linejoin="round" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
                     </svg>
@@ -181,7 +182,7 @@
 
                 <!-- Modo coche -->
                 <button onclick="openCarMode()" title="Modo coche"
-                    class="p-2.5 rounded-xl bg-slate-900 border border-slate-800 text-slate-300 hover:text-cyan-400 hover:border-cyan-500/40 active:scale-95 transition">
+                    class="p-2 sm:p-2.5 rounded-xl bg-slate-900 border border-slate-800 text-slate-300 hover:text-cyan-400 hover:border-cyan-500/40 active:scale-95 transition">
                     <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
                         <path stroke-linecap="round" stroke-linejoin="round" d="M5 13l1.5-4.5A2 2 0 018.4 7h7.2a2 2 0 011.9 1.5L19 13M5 13h14M5 13v4a1 1 0 001 1h1a1 1 0 001-1v-1h8v1a1 1 0 001 1h1a1 1 0 001-1v-4M7.5 15.5h.01M16.5 15.5h.01" />
                     </svg>
@@ -189,13 +190,13 @@
 
                 <!-- Menú de opciones -->
                 <button onclick="openModal('modal-menu')" title="Más opciones"
-                    class="p-2.5 rounded-xl bg-slate-900 border border-slate-800 text-slate-300 hover:text-white hover:border-slate-600 active:scale-95 transition">
+                    class="p-2 sm:p-2.5 rounded-xl bg-slate-900 border border-slate-800 text-slate-300 hover:text-white hover:border-slate-600 active:scale-95 transition">
                     <svg class="w-5 h-5" fill="currentColor" viewBox="0 0 24 24"><circle cx="12" cy="5" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="12" cy="19" r="2"/></svg>
                 </button>
 
                 <!-- Añadir Emisora -->
                 <button onclick="openModal('modal-add')"
-                    class="flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-bold text-sm shadow-lg shadow-cyan-500/20 active:scale-95 transition">
+                    class="flex items-center gap-1.5 px-2.5 sm:px-3.5 py-2 sm:py-2.5 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-bold text-sm shadow-lg shadow-cyan-500/20 active:scale-95 transition">
                     <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
                         <path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4" />
                     </svg>
@@ -205,12 +206,18 @@
         </div>
 
         <!-- Buscador -->
-        <div id="search-wrap" class="max-w-xl mx-auto mt-3 relative">
+        <div id="search-wrap" class="max-w-xl mx-auto mt-3 flex gap-2">
+          <div class="relative flex-1 min-w-0">
             <svg class="w-4 h-4 text-slate-500 absolute left-3.5 top-1/2 -translate-y-1/2" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
                 <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
             </svg>
             <input type="text" id="search-box" placeholder="Buscar emisora o género..."
                 class="w-full bg-slate-900/90 border border-slate-800 rounded-xl pl-10 pr-4 py-2 text-sm text-slate-100 placeholder-slate-500 focus:outline-none focus:border-cyan-500/60 transition">
+          </div>
+          <button id="btn-mp3" onclick="setTab(currentTab === 'mp3' ? (lastRadioTab || 'favoritas') : 'mp3')" title="Mis MP3"
+            class="shrink-0 flex items-center gap-1.5 px-3 rounded-xl border text-xs font-bold transition bg-slate-900/90 border-slate-800 text-slate-300">
+            <span class="text-base leading-none">🎧</span><span>Mis MP3</span>
+          </button>
         </div>
 
         <!-- Pestañas de categorías -->
@@ -219,7 +226,6 @@
             <button data-tab="musicales" onclick="setTab('musicales')" class="tab-btn py-1.5 rounded-lg text-[11px] sm:text-xs font-bold transition">Musicales</button>
             <button data-tab="generalistas" onclick="setTab('generalistas')" class="tab-btn py-1.5 rounded-lg text-[11px] sm:text-xs font-bold transition">Generalistas</button>
             <button data-tab="regionales" onclick="setTab('regionales')" class="tab-btn py-1.5 rounded-lg text-[11px] sm:text-xs font-bold transition">Regionales</button>
-            <button data-tab="mp3" onclick="setTab('mp3')" class="tab-btn py-1.5 rounded-lg text-[11px] sm:text-xs font-bold transition">🎧 MP3</button>
         </nav>
     </header>
 
@@ -1268,7 +1274,17 @@
                 recentStations.find(s => s.id === id);
         }
 
+        let lastRadioTab = null;
+        function paintMp3Button() {
+            const b = document.getElementById('btn-mp3');
+            if (!b) return;
+            const on = currentTab === 'mp3';
+            b.className = 'shrink-0 flex items-center gap-1.5 px-3 rounded-xl border text-xs font-bold transition ' +
+                (on ? 'bg-cyan-500 border-cyan-400 text-slate-950 shadow' : 'bg-slate-900/90 border-slate-800 text-slate-300 hover:text-white');
+            if (!on) lastRadioTab = currentTab;
+        }
         function renderAllLists() {
+            paintMp3Button();
             const q = searchFilter.trim();
             const mp3Tab = currentTab === 'mp3';
             document.getElementById('search-box').placeholder = mp3Tab ? 'Buscar canción, artista o álbum…' : 'Buscar emisora o género...';
@@ -1278,7 +1294,7 @@
                 // En Mis MP3 el buscador busca en tus canciones
                 document.querySelectorAll('.tab-btn').forEach(btn => {
                     const active = btn.dataset.tab === 'mp3';
-                    btn.className = 'tab-btn flex-1 min-w-[68px] px-2 py-1.5 rounded-lg text-[11px] sm:text-xs font-bold whitespace-nowrap transition ' +
+                    btn.className = 'tab-btn flex-1 min-w-0 px-1 py-1.5 rounded-lg text-[11px] sm:text-xs font-bold whitespace-nowrap overflow-hidden text-ellipsis transition ' +
                         (active ? 'bg-cyan-500 text-slate-950 shadow' : 'text-slate-400 hover:text-white hover:bg-slate-800');
                 });
                 document.getElementById('list-title').textContent = q ? `Mis MP3: "${q}"` : 'Mis MP3';
@@ -1294,7 +1310,7 @@
 
             document.querySelectorAll('.tab-btn').forEach(btn => {
                 const active = !q && btn.dataset.tab === currentTab;
-                btn.className = 'tab-btn flex-1 min-w-[68px] px-2 py-1.5 rounded-lg text-[11px] sm:text-xs font-bold whitespace-nowrap transition ' +
+                btn.className = 'tab-btn flex-1 min-w-0 px-1 py-1.5 rounded-lg text-[11px] sm:text-xs font-bold whitespace-nowrap overflow-hidden text-ellipsis transition ' +
                     (active ? 'bg-cyan-500 text-slate-950 shadow' : 'text-slate-400 hover:text-white hover:bg-slate-800');
             });
 
