@@ -1,6 +1,6 @@
 // Service worker de Mi Radio FM: guarda la app para que abra rápido.
 // No toca los streams ni las APIs externas (siempre van directos a internet).
-const CACHE = 'mi-radio-fm-v10';
+const CACHE = 'mi-radio-fm-v11';
 const APP_FILES = ['./', './index.html', './manifest.webmanifest', './icon-192.png', './icon-512.png'];
 
 self.addEventListener('install', e => {

@@ -100,6 +100,43 @@
             border-top: 2px solid var(--station-color);
             box-shadow: 0 -14px 45px -10px color-mix(in srgb, var(--station-color) 40%, transparent);
         }
+
+        /* ============ VISTA DE ORDENADOR (estilo Spotify) ============ */
+        body.desktop { padding-left: 248px; }
+        body.desktop.wide { padding-right: 330px; }
+        body.desktop #sidebar { display: flex; }
+        body.desktop.wide #np-panel { display: flex; }
+        body.desktop #header-brand, body.desktop #tab-bar, body.desktop #recent-wrap { display: none !important; }
+        body.desktop #app-header { background: rgba(7, 11, 20, .92); padding: 14px 28px; }
+        body.desktop #header-top { max-width: none; flex-direction: row-reverse; justify-content: space-between; }
+        body.desktop #search-wrap { max-width: 420px; margin: -44px 0 0 0; }
+        body.desktop main { max-width: none !important; padding: 20px 28px 130px !important; }
+        body.desktop #list-title { font-size: 26px; font-weight: 900; text-transform: none; letter-spacing: -0.02em; color: #fff; }
+        body.desktop #station-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(168px, 1fr)); gap: 18px; }
+        body.desktop #station-list > * + * { margin-top: 0 !important; }
+        body.desktop #region-select { max-width: 420px; }
+
+        /* Barra de reproducción inferior a lo ancho */
+        body.desktop #player-dock { border-radius: 0; padding: 10px 18px; height: 88px; left: 0; right: 0; }
+        body.desktop #dock-inner { max-width: none; display: flex; align-items: center; gap: 10px; height: 100%; }
+        body.desktop #dock-row1, body.desktop #dock-row2, body.desktop #dock-nav { display: contents; }
+        body.desktop #dock-artwork-wrapper { order: 1; width: 60px; height: 60px; }
+        body.desktop #dock-meta { order: 2; flex: 1 1 0; min-width: 0; max-width: 30%; }
+        body.desktop #btn-prev { order: 3; margin-left: auto; }
+        body.desktop #btn-main-play { order: 4; width: 52px; height: 52px; }
+        body.desktop #btn-next { order: 5; margin-right: auto; }
+        body.desktop #btn-like { order: 6; }
+        body.desktop #btn-share { order: 7; }
+        body.desktop #btn-cast { order: 8; }
+        body.desktop #dock-vol { order: 9; flex: 0 1 200px; }
+        body.desktop #vol-text { display: inline !important; }
+
+        /* Tarjetas en cuadrícula */
+        .tile .tile-play { opacity: 0; transform: translateY(8px); transition: all .2s ease; }
+        .tile:hover .tile-play, .tile.active .tile-play { opacity: 1; transform: translateY(0); }
+        .tile .tile-tools { opacity: 0; transition: opacity .2s ease; }
+        .tile:hover .tile-tools, .tile .tile-tools.fav { opacity: 1; }
+        #sidebar .nav-btn.active { background: rgba(148, 163, 184, .14); color: #fff; }
     </style>
 </head>
 <body class="min-h-screen flex flex-col bg-[#070b14] text-slate-100">
@@ -109,10 +146,10 @@
     <audio id="audio-engine" preload="none"></audio>
 
     <!-- CABECERA FIJA -->
-    <header class="sticky top-0 z-30 bg-[#070b14]/90 backdrop-blur-xl border-b border-slate-800/80 px-4 pt-3.5 pb-3">
-        <div class="max-w-xl mx-auto flex items-center justify-between gap-2">
+    <header id="app-header" class="sticky top-0 z-30 bg-[#070b14]/90 backdrop-blur-xl border-b border-slate-800/80 px-4 pt-3.5 pb-3">
+        <div id="header-top" class="max-w-xl mx-auto flex items-center justify-between gap-2">
             <!-- Marca -->
-            <div class="flex items-center gap-2.5 min-w-0">
+            <div id="header-brand" class="flex items-center gap-2.5 min-w-0">
                 <div class="w-10 h-10 rounded-2xl bg-gradient-to-br from-blue-600 via-cyan-500 to-teal-500 flex items-center justify-center shadow-lg shadow-blue-500/20 shrink-0">
                     <svg class="w-5 h-5 text-white" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24">
                         <path stroke-linecap="round" stroke-linejoin="round" d="M8.111 16.404a5.5 5.5 0 017.778 0M12 20h.01m-7.08-7.071c3.904-3.905 10.236-3.905 14.14 0M1.394 9.393c5.857-5.857 15.355-5.857 21.213 0" />
@@ -161,7 +198,7 @@
         </div>
 
         <!-- Buscador -->
-        <div class="max-w-xl mx-auto mt-3 relative">
+        <div id="search-wrap" class="max-w-xl mx-auto mt-3 relative">
             <svg class="w-4 h-4 text-slate-500 absolute left-3.5 top-1/2 -translate-y-1/2" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
                 <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
             </svg>
@@ -177,6 +214,45 @@
             <button data-tab="regionales" onclick="setTab('regionales')" class="tab-btn py-1.5 rounded-lg text-[11px] sm:text-xs font-bold transition">Regionales</button>
         </nav>
     </header>
+
+    <!-- BARRA LATERAL (solo ordenador) -->
+    <aside id="sidebar" class="hidden fixed left-0 top-0 bottom-[88px] w-[248px] z-30 flex-col gap-2 p-2 bg-black">
+        <div class="rounded-xl bg-[#0f1420] p-3">
+            <div class="flex items-center gap-2.5 px-2 py-1.5 mb-2">
+                <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-blue-600 via-cyan-500 to-teal-500 flex items-center justify-center shrink-0">
+                    <svg class="w-5 h-5 text-white" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M8.111 16.404a5.5 5.5 0 017.778 0M12 20h.01m-7.08-7.071c3.904-3.905 10.236-3.905 14.14 0M1.394 9.393c5.857-5.857 15.355-5.857 21.213 0" /></svg>
+                </div>
+                <span class="text-lg font-black text-white">Mi Radio FM</span>
+            </div>
+            <button data-tab="favoritas" onclick="setTab('favoritas')" class="nav-btn w-full text-left px-3 py-2 rounded-lg text-sm font-bold text-slate-300 hover:text-white">★ Favoritas</button>
+            <button data-tab="musicales" onclick="setTab('musicales')" class="nav-btn w-full text-left px-3 py-2 rounded-lg text-sm font-bold text-slate-300 hover:text-white">🎵 Musicales</button>
+            <button data-tab="generalistas" onclick="setTab('generalistas')" class="nav-btn w-full text-left px-3 py-2 rounded-lg text-sm font-bold text-slate-300 hover:text-white">🎙️ Generalistas</button>
+            <button data-tab="regionales" onclick="setTab('regionales')" class="nav-btn w-full text-left px-3 py-2 rounded-lg text-sm font-bold text-slate-300 hover:text-white">📍 Regionales</button>
+        </div>
+        <div class="rounded-xl bg-[#0f1420] p-3 flex-1 min-h-0 flex flex-col">
+            <p class="px-3 pb-1 text-[11px] font-bold uppercase tracking-wider text-slate-500">Tu biblioteca</p>
+            <button onclick="openOnAir()" class="w-full text-left px-3 py-1.5 rounded-lg text-sm font-semibold text-slate-300 hover:text-white hover:bg-white/5">📡 Ahora en antena</button>
+            <button onclick="openLiked()" class="w-full text-left px-3 py-1.5 rounded-lg text-sm font-semibold text-slate-300 hover:text-white hover:bg-white/5">❤️ Mis canciones</button>
+            <button onclick="openHistory()" class="w-full text-left px-3 py-1.5 rounded-lg text-sm font-semibold text-slate-300 hover:text-white hover:bg-white/5">🕘 Historial</button>
+            <button onclick="openCarMode()" class="w-full text-left px-3 py-1.5 rounded-lg text-sm font-semibold text-slate-300 hover:text-white hover:bg-white/5">🚗 Modo coche</button>
+            <button onclick="openModal('modal-add')" class="w-full text-left px-3 py-1.5 rounded-lg text-sm font-semibold text-slate-300 hover:text-white hover:bg-white/5">➕ Añadir emisora</button>
+            <p class="px-3 pt-4 pb-1 text-[11px] font-bold uppercase tracking-wider text-slate-500">Escuchadas hace poco</p>
+            <div id="sidebar-recents" class="overflow-y-auto flex-1 min-h-0 space-y-0.5"></div>
+        </div>
+    </aside>
+
+    <!-- PANEL DERECHO "SONANDO AHORA" (solo ordenador ancho) -->
+    <aside id="np-panel" class="hidden fixed right-0 top-0 bottom-[88px] w-[330px] z-30 p-2 bg-black">
+        <div class="rounded-xl bg-[#0f1420] p-4 flex-1 flex flex-col min-h-0 overflow-y-auto">
+            <p class="text-sm font-bold text-white mb-3" id="np-station-title">Sonando ahora</p>
+            <div id="np-art" class="w-full aspect-square rounded-xl overflow-hidden bg-slate-900 shadow-2xl flex items-center justify-center"></div>
+            <h3 id="np-song" class="mt-4 text-xl font-black text-white leading-tight">Selecciona una emisora</h3>
+            <p id="np-sub" class="text-sm text-slate-400 mt-1 truncate"></p>
+            <div id="np-actions" class="mt-4 grid grid-cols-2 gap-2"></div>
+            <p class="mt-6 mb-2 text-xs font-bold uppercase tracking-wider text-slate-500">Ha sonado</p>
+            <div id="np-history" class="space-y-1.5"></div>
+        </div>
+    </aside>
 
     <!-- BANNER DE ESTADO / AVISOS -->
     <div id="toast-box" class="hidden max-w-xl w-full mx-auto px-4 mt-3">
@@ -209,9 +285,9 @@
 
     <!-- REPRODUCTOR INFERIOR FLOTANTE (GLASSMORPHISM + BORDE DINÁMICO) -->
     <footer id="player-dock" class="fixed bottom-0 inset-x-0 z-40 bg-slate-950/90 backdrop-blur-xl rounded-t-3xl px-4 pt-3.5 pb-4 transition-all duration-300">
-        <div class="max-w-xl mx-auto">
+        <div id="dock-inner" class="max-w-xl mx-auto">
             <!-- Fila Superior: Carátula/Logo Grande + Info en Vivo + Botón Grande Play/Pausa -->
-            <div class="flex items-center gap-3.5">
+            <div id="dock-row1" class="flex items-center gap-3.5">
                 <!-- Artwork / Logo con Ecualizador Animado de 3 Barras -->
                 <div id="dock-artwork-wrapper" class="relative w-16 h-16 rounded-2xl bg-slate-900 border border-slate-700/80 overflow-hidden shrink-0 shadow-xl flex items-center justify-center">
                     <div id="dock-artwork-content" class="w-full h-full flex items-center justify-center">
@@ -229,7 +305,7 @@
                 </div>
 
                 <!-- Metadatos: Etiqueta EN DIRECTO + Fuente + Emisora + Canción/Programa -->
-                <div class="min-w-0 flex-1">
+                <div id="dock-meta" class="min-w-0 flex-1">
                     <div class="flex items-center gap-1.5 mb-0.5 flex-wrap">
                         <!-- Badge Pulsante EN DIRECTO -->
                         <span id="live-badge" class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[10px] font-extrabold tracking-wider uppercase bg-slate-800 text-slate-400">
@@ -275,12 +351,12 @@
             </div>
 
             <!-- Fila Inferior: Anterior / Siguiente + Control de Volumen Deslizante -->
-            <div class="mt-3 pt-2.5 border-t border-slate-800/80 flex items-center justify-between gap-1.5">
-                <div class="flex items-center gap-1">
-                    <button onclick="playPrevious()" title="Emisora anterior" class="p-2 rounded-xl text-slate-300 hover:text-white hover:bg-slate-800/80 active:scale-90 transition">
+            <div id="dock-row2" class="mt-3 pt-2.5 border-t border-slate-800/80 flex items-center justify-between gap-1.5">
+                <div id="dock-nav" class="flex items-center gap-1">
+                    <button id="btn-prev" onclick="playPrevious()" title="Emisora anterior" class="p-2 rounded-xl text-slate-300 hover:text-white hover:bg-slate-800/80 active:scale-90 transition">
                         <svg class="w-5 h-5" fill="currentColor" viewBox="0 0 24 24"><path d="M6 6h2v12H6zm3.5 6l8.5 6V6z"/></svg>
                     </button>
-                    <button onclick="playNext()" title="Emisora siguiente" class="p-2 rounded-xl text-slate-300 hover:text-white hover:bg-slate-800/80 active:scale-90 transition">
+                    <button id="btn-next" onclick="playNext()" title="Emisora siguiente" class="p-2 rounded-xl text-slate-300 hover:text-white hover:bg-slate-800/80 active:scale-90 transition">
                         <svg class="w-5 h-5" fill="currentColor" viewBox="0 0 24 24"><path d="M6 18l8.5-6L6 6v12zM16 6v12h2V6h-2z"/></svg>
                     </button>
                 </div>
@@ -293,21 +369,21 @@
                 </button>
 
                 <!-- Compartir emisora -->
-                <button onclick="shareStation()" title="Compartir esta emisora" class="p-2 rounded-xl text-slate-300 hover:text-white hover:bg-slate-800/80 active:scale-90 transition">
+                <button id="btn-share" onclick="shareStation()" title="Compartir esta emisora" class="p-2 rounded-xl text-slate-300 hover:text-white hover:bg-slate-800/80 active:scale-90 transition">
                     <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
                         <path stroke-linecap="round" stroke-linejoin="round" d="M8.684 13.342C8.886 12.938 9 12.482 9 12c0-.482-.114-.938-.316-1.342m0 2.684a3 3 0 110-2.684m0 2.684l6.632 3.316m-6.632-6l6.632-3.316m0 0a3 3 0 105.367-2.684 3 3 0 00-5.367 2.684zm0 9.316a3 3 0 105.368 2.684 3 3 0 00-5.368-2.684z" />
                     </svg>
                 </button>
 
                 <!-- Enviar a altavoz / Chromecast -->
-                <button onclick="castAudio()" title="Enviar a un altavoz o Chromecast" class="p-2 rounded-xl text-slate-300 hover:text-white hover:bg-slate-800/80 active:scale-90 transition">
+                <button id="btn-cast" onclick="castAudio()" title="Enviar a un altavoz o Chromecast" class="p-2 rounded-xl text-slate-300 hover:text-white hover:bg-slate-800/80 active:scale-90 transition">
                     <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
                         <path stroke-linecap="round" stroke-linejoin="round" d="M3 18.5a2.5 2.5 0 012.5 2.5M3 14.5A6.5 6.5 0 019.5 21M3 10.5A10.5 10.5 0 0113.5 21M3 7V5a2 2 0 012-2h14a2 2 0 012 2v14a2 2 0 01-2 2h-3" />
                     </svg>
                 </button>
 
                 <!-- Control de Volumen -->
-                <div class="flex items-center gap-2 flex-1 min-w-[70px] max-w-xs">
+                <div id="dock-vol" class="flex items-center gap-2 flex-1 min-w-[70px] max-w-xs">
                     <button onclick="toggleMute()" class="text-slate-400 hover:text-white p-1 transition" title="Silenciar">
                         <svg id="vol-icon-on" class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
                             <path stroke-linecap="round" stroke-linejoin="round" d="M15.536 8.464a5 5 0 010 7.072m2.828-9.9a9 9 0 010 12.728M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l4.707-4.707C10.923 3.663 12 4.109 12 5v14c0 .891-1.077 1.337-1.707.707L5.586 15z" />
@@ -706,6 +782,9 @@
         // =========================================================================
         function init() {
             loadStations();
+            document.body.classList.toggle('desktop', DESKTOP_MQ.matches);
+            document.body.classList.toggle('wide', DESKTOP_MQ.matches && WIDE_MQ.matches);
+            if (DESKTOP_MQ.matches && WIDE_MQ.matches) npTimer = setInterval(updateNowPanel, 1000);
             renderAllLists();
             bindAudioEvents();
             bindMediaSession();
@@ -1154,6 +1233,7 @@
             renderRegionSelector(!q && currentTab === 'regionales');
             document.getElementById('btn-onair').classList.toggle('hidden', !!q || currentTab !== 'favoritas' || !stations.some(s => s.favorite));
             renderRecents(!q && currentTab === 'favoritas');
+            renderSidebar();
             document.getElementById('list-count').textContent = `${list.length} ${list.length === 1 ? 'emisora' : 'emisoras'}`;
 
             let empty = 'No se encontraron emisoras.';
@@ -1163,7 +1243,7 @@
             if (!q && currentTab === 'favoritas') empty = 'Aún no tienes favoritas. Pulsa la estrella ★ de cualquier emisora para verla aquí.';
 
             document.getElementById('station-list').innerHTML = list.length
-                ? list.map(s => createStationCardHTML(s)).join('')
+                ? list.map(s => isDesktop() ? createStationTileHTML(s) : createStationCardHTML(s)).join('')
                 : `<div class="p-4 rounded-2xl bg-slate-900/50 border border-slate-800/60 text-xs text-slate-500 text-center">${empty}</div>`;
         }
 
@@ -2539,6 +2619,7 @@
                     <div class="flex flex-col gap-1 shrink-0">
                         <a href="https://open.spotify.com/search/${q}" target="_blank" rel="noopener" class="px-2 py-1 rounded-md bg-emerald-500/15 text-emerald-300 text-[10px] font-bold text-center">Spotify</a>
                         <a href="https://www.youtube.com/results?search_query=${q}" target="_blank" rel="noopener" class="px-2 py-1 rounded-md bg-rose-500/15 text-rose-300 text-[10px] font-bold text-center">YouTube</a>
+                        <a href="${lyricsLinks(h.t).musixmatch}" target="_blank" rel="noopener" class="px-2 py-1 rounded-md bg-white/10 text-slate-200 text-[10px] font-bold text-center">🎤 Letra</a>
                     </div>
                 </div>`;
             }).join('');
@@ -2865,6 +2946,7 @@
                     <div class="flex flex-col gap-1 shrink-0">
                         <a href="https://open.spotify.com/search/${q}" target="_blank" rel="noopener" class="px-2 py-1 rounded-md bg-emerald-500/15 text-emerald-300 text-[10px] font-bold text-center">Spotify</a>
                         <a href="https://www.youtube.com/results?search_query=${q}" target="_blank" rel="noopener" class="px-2 py-1 rounded-md bg-rose-500/15 text-rose-300 text-[10px] font-bold text-center">YouTube</a>
+                        <a href="${lyricsLinks(h.t).musixmatch}" target="_blank" rel="noopener" class="px-2 py-1 rounded-md bg-white/10 text-slate-200 text-[10px] font-bold text-center">🎤 Letra</a>
                     </div>
                     <button onclick="removeLiked(${i})" title="Quitar" class="p-1.5 text-slate-600 hover:text-rose-400 shrink-0">✕</button>
                 </div>`;
@@ -2972,6 +3054,128 @@
             closeModal('modal-onair');
             clearInterval(onAirTimer);
             onAirTimer = null;
+        }
+
+        // =========================================================================
+        // 18. VISTA DE ORDENADOR (estilo Spotify)
+        // =========================================================================
+        const DESKTOP_MQ = window.matchMedia('(min-width: 1024px)');
+        const WIDE_MQ = window.matchMedia('(min-width: 1280px)');
+        const isDesktop = () => DESKTOP_MQ.matches;
+        let npTimer = null;
+
+        function applyLayout() {
+            document.body.classList.toggle('desktop', DESKTOP_MQ.matches);
+            document.body.classList.toggle('wide', DESKTOP_MQ.matches && WIDE_MQ.matches);
+            clearInterval(npTimer);
+            if (DESKTOP_MQ.matches && WIDE_MQ.matches) { updateNowPanel(true); npTimer = setInterval(updateNowPanel, 1000); }
+            renderAllLists();
+        }
+        DESKTOP_MQ.addEventListener('change', applyLayout);
+        WIDE_MQ.addEventListener('change', applyLayout);
+
+        function createStationTileHTML(station) {
+            const isActive = station.id === currentStationId;
+            const playingThis = isActive && (isPlaying || wantPlaying);
+            const showOrder = currentTab === 'favoritas' && !searchFilter.trim() && station.favorite;
+            return `
+                <div onclick="${playingThis ? 'togglePlayPause()' : `playStation('${station.id}')`}"
+                     class="tile ${isActive ? 'active' : ''} group relative p-3 rounded-xl ${isActive ? 'bg-slate-800/90' : 'bg-slate-900/50 hover:bg-slate-800/70'} transition cursor-pointer">
+                    <div class="relative aspect-square rounded-lg overflow-hidden shadow-xl mb-3 bg-slate-800">
+                        ${getStationArtworkHTML(station)}
+                        <div class="tile-play absolute right-2 bottom-2 w-12 h-12 rounded-full flex items-center justify-center shadow-2xl text-white"
+                             style="background:${station.color || '#22c55e'}">
+                            ${playingThis
+                                ? '<svg class="w-6 h-6" fill="currentColor" viewBox="0 0 24 24"><path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z"/></svg>'
+                                : '<svg class="w-6 h-6 ml-0.5" fill="currentColor" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>'}
+                        </div>
+                    </div>
+                    <p class="text-sm font-bold truncate ${isActive ? 'text-cyan-300' : 'text-white'}">${escapeHTML(station.name)}</p>
+                    <p class="text-xs text-slate-400 truncate mt-0.5">${escapeHTML(station.genre || 'Emisión en directo')}</p>
+                    <div class="tile-tools ${station.favorite ? 'fav' : ''} absolute top-4 right-4 flex gap-1" onclick="event.stopPropagation()">
+                        ${showOrder ? `
+                        <button onclick="moveFavorite('${station.id}', -1)" title="Mover antes" class="w-7 h-7 rounded-full bg-black/70 text-white text-xs">◀</button>
+                        <button onclick="moveFavorite('${station.id}', 1)" title="Mover después" class="w-7 h-7 rounded-full bg-black/70 text-white text-xs">▶</button>` : ''}
+                        <button onclick="toggleFavorite('${station.id}')" title="${station.favorite ? 'Quitar de favoritas' : 'Añadir a favoritas'}"
+                            class="w-7 h-7 rounded-full bg-black/70 flex items-center justify-center ${station.favorite ? 'text-amber-400' : 'text-white'}">
+                            <svg class="w-4 h-4" fill="${station.favorite ? 'currentColor' : 'none'}" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M11.049 2.927c.3-.921 1.603-.921 1.902 0l1.519 4.674a1 1 0 00.95.69h4.915c.969 0 1.371 1.24.588 1.81l-3.976 2.888a1 1 0 00-.363 1.118l1.518 4.674c.3.922-.755 1.688-1.538 1.118l-3.976-2.888a1 1 0 00-1.176 0l-3.976 2.888c-.783.57-1.838-.197-1.538-1.118l1.518-4.674a1 1 0 00-.363-1.118l-3.976-2.888c-.784-.57-.38-1.81.588-1.81h4.914a1 1 0 00.951-.69l1.519-4.674z" /></svg>
+                        </button>
+                        ${!station.isDefault ? `<button onclick="deleteStation('${station.id}')" title="Eliminar" class="w-7 h-7 rounded-full bg-black/70 text-slate-300 hover:text-rose-400 text-xs">✕</button>` : ''}
+                    </div>
+                </div>`;
+        }
+
+        function renderSidebar() {
+            if (!isDesktop()) return;
+            const q = searchFilter.trim();
+            document.querySelectorAll('#sidebar .nav-btn').forEach(b => b.classList.toggle('active', !q && b.dataset.tab === currentTab));
+            const list = recentStations.map(r => stations.find(s => s.id === r.id) || rbStations.find(s => s.id === r.id) || r);
+            document.getElementById('sidebar-recents').innerHTML = list.length ? list.map(st => `
+                <button onclick="playStation('${st.id}')" class="w-full flex items-center gap-2.5 p-1.5 rounded-lg hover:bg-white/5 text-left">
+                    <div class="w-10 h-10 rounded-md overflow-hidden shrink-0">${getStationArtworkHTML(st)}</div>
+                    <div class="min-w-0">
+                        <p class="text-sm font-semibold truncate ${st.id === currentStationId ? 'text-cyan-300' : 'text-slate-200'}">${escapeHTML(st.name)}</p>
+                        <p class="text-[11px] text-slate-500 truncate">${escapeHTML(st.genre || '')}</p>
+                    </div>
+                </button>`).join('') : '<p class="px-3 text-xs text-slate-500">Aún no has escuchado ninguna.</p>';
+        }
+
+        // Enlaces de letra (servicios con licencia): se abren en una pestaña nueva
+        function lyricsLinks(text) {
+            const q = encodeURIComponent((text || '').replace(/\s+-\s+/, ' '));
+            return {
+                musixmatch: `https://www.musixmatch.com/search?query=${q}`,
+                genius: `https://genius.com/search?q=${q}`,
+                spotify: `https://open.spotify.com/search/${q}`,
+                youtube: `https://www.youtube.com/results?search_query=${q}`
+            };
+        }
+
+        let lastNpKey = '';
+        function updateNowPanel(force) {
+            if (!document.body.classList.contains('wide')) return;
+            const st = findStation(currentStationId);
+            const song = currentSong;
+            const nowText = document.getElementById('dock-now-playing').textContent.trim();
+            const key = [st && st.id, song && song.t, nowText, currentDynamicArt, isLiked(song && song.t), songHistory.length, isPlaying].join('|');
+            if (key === lastNpKey && !force) return;
+            lastNpKey = key;
+
+            document.getElementById('np-station-title').textContent = st ? st.name : 'Sonando ahora';
+            // Carátula del disco si la hay; si no, el logo de la emisora (pintado aquí, no copiado)
+            const npArtKey = (st && st.id) + '|' + (currentDynamicArt || '');
+            const npArt = document.getElementById('np-art');
+            if (npArt.dataset.key !== npArtKey) {
+                npArt.dataset.key = npArtKey;
+                npArt.innerHTML = st ? getStationArtworkHTML(st, currentDynamicArt) : '';
+            }
+            document.getElementById('np-song').textContent = song ? song.t : (st ? nowText : 'Selecciona una emisora');
+            document.getElementById('np-sub').textContent = song ? st.name : (st ? (st.genre || '') : '');
+
+            const actions = document.getElementById('np-actions');
+            if (song) {
+                const l = lyricsLinks(song.t);
+                const liked = isLiked(song.t);
+                actions.innerHTML = `
+                    <button onclick="likeCurrentSong()" class="py-2 rounded-full text-xs font-bold ${liked ? 'bg-rose-500 text-white' : 'bg-white/10 text-white hover:bg-white/20'}">${liked ? '♥ Guardada' : '♡ Me gusta'}</button>
+                    <a href="${l.musixmatch}" target="_blank" rel="noopener" class="py-2 rounded-full text-xs font-bold text-center bg-white text-black hover:scale-[1.02]">🎤 Letra</a>
+                    <a href="${l.spotify}" target="_blank" rel="noopener" class="py-2 rounded-full text-xs font-bold text-center bg-emerald-500/20 text-emerald-300 hover:bg-emerald-500/30">Spotify</a>
+                    <a href="${l.youtube}" target="_blank" rel="noopener" class="py-2 rounded-full text-xs font-bold text-center bg-rose-500/20 text-rose-300 hover:bg-rose-500/30">YouTube</a>`;
+            } else {
+                actions.innerHTML = st ? `<p class="col-span-2 text-xs text-slate-500">${getScheduledProgram(st) ? 'Programa en directo.' : 'Esta emisora no indica qué canción suena.'}</p>` : '';
+            }
+
+            document.getElementById('np-history').innerHTML = songHistory.slice(0, 8).map(h => `
+                <div class="flex items-center gap-2.5 p-1.5 rounded-lg hover:bg-white/5">
+                    <div class="w-9 h-9 rounded-md overflow-hidden bg-slate-800 shrink-0 flex items-center justify-center text-slate-500 text-sm">
+                        ${h.img ? `<img src="${escapeHTML(h.img)}" class="w-full h-full object-cover" onerror="this.outerHTML='♪'">` : '♪'}
+                    </div>
+                    <div class="min-w-0 flex-1">
+                        <p class="text-xs font-semibold text-slate-200 truncate">${escapeHTML(h.t)}</p>
+                        <p class="text-[10px] text-slate-500 truncate">${escapeHTML(h.s)} · ${new Date(h.at).toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' })}</p>
+                    </div>
+                    <a href="${lyricsLinks(h.t).musixmatch}" target="_blank" rel="noopener" title="Letra" class="text-xs text-slate-500 hover:text-white px-1">🎤</a>
+                </div>`).join('') || '<p class="text-xs text-slate-500">Aún no hay canciones detectadas.</p>';
         }
 
         // =========================================================================
