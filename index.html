@@ -114,6 +114,7 @@
         body.desktop #list-title { font-size: 26px; font-weight: 900; text-transform: none; letter-spacing: -0.02em; color: #fff; }
         body.desktop #station-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(168px, 1fr)); gap: 18px; }
         body.desktop #station-list > * + * { margin-top: 0 !important; }
+        body.desktop #station-list.hidden, body.desktop #region-select.hidden { display: none; }
         body.desktop #region-select { max-width: 420px; }
 
         /* Barra de reproducción inferior a lo ancho */
@@ -207,11 +208,12 @@
         </div>
 
         <!-- Pestañas de categorías -->
-        <nav id="tab-bar" class="max-w-xl mx-auto mt-3 grid grid-cols-4 gap-1 p-1 rounded-xl bg-slate-900/90 border border-slate-800">
+        <nav id="tab-bar" class="max-w-xl mx-auto mt-3 flex gap-1 p-1 rounded-xl bg-slate-900/90 border border-slate-800 overflow-x-auto">
             <button data-tab="favoritas" onclick="setTab('favoritas')" class="tab-btn py-1.5 rounded-lg text-[11px] sm:text-xs font-bold transition">★ Favoritas</button>
             <button data-tab="musicales" onclick="setTab('musicales')" class="tab-btn py-1.5 rounded-lg text-[11px] sm:text-xs font-bold transition">Musicales</button>
             <button data-tab="generalistas" onclick="setTab('generalistas')" class="tab-btn py-1.5 rounded-lg text-[11px] sm:text-xs font-bold transition">Generalistas</button>
             <button data-tab="regionales" onclick="setTab('regionales')" class="tab-btn py-1.5 rounded-lg text-[11px] sm:text-xs font-bold transition">Regionales</button>
+            <button data-tab="mp3" onclick="setTab('mp3')" class="tab-btn py-1.5 rounded-lg text-[11px] sm:text-xs font-bold transition">🎧 MP3</button>
         </nav>
     </header>
 
@@ -228,6 +230,7 @@
             <button data-tab="musicales" onclick="setTab('musicales')" class="nav-btn w-full text-left px-3 py-2 rounded-lg text-sm font-bold text-slate-300 hover:text-white">🎵 Musicales</button>
             <button data-tab="generalistas" onclick="setTab('generalistas')" class="nav-btn w-full text-left px-3 py-2 rounded-lg text-sm font-bold text-slate-300 hover:text-white">🎙️ Generalistas</button>
             <button data-tab="regionales" onclick="setTab('regionales')" class="nav-btn w-full text-left px-3 py-2 rounded-lg text-sm font-bold text-slate-300 hover:text-white">📍 Regionales</button>
+            <button data-tab="mp3" onclick="setTab('mp3')" class="nav-btn w-full text-left px-3 py-2 rounded-lg text-sm font-bold text-slate-300 hover:text-white">🎧 Mis MP3</button>
         </div>
         <div class="rounded-xl bg-[#0f1420] p-3 flex-1 min-h-0 flex flex-col">
             <p class="px-3 pb-1 text-[11px] font-bold uppercase tracking-wider text-slate-500">Tu biblioteca</p>
@@ -249,7 +252,7 @@
             <h3 id="np-song" class="mt-4 text-xl font-black text-white leading-tight">Selecciona una emisora</h3>
             <p id="np-sub" class="text-sm text-slate-400 mt-1 truncate"></p>
             <div id="np-actions" class="mt-4 grid grid-cols-2 gap-2"></div>
-            <p class="mt-6 mb-2 text-xs font-bold uppercase tracking-wider text-slate-500">Ha sonado</p>
+            <p id="np-list-title" class="mt-6 mb-2 text-xs font-bold uppercase tracking-wider text-slate-500">Ha sonado</p>
             <div id="np-history" class="space-y-1.5"></div>
         </div>
     </aside>
@@ -280,6 +283,9 @@
             <select id="region-select" onchange="setRegion(this.value)"
                 class="hidden w-full mb-3 bg-slate-900 border border-slate-700 rounded-xl px-3.5 py-2.5 text-sm text-white focus:outline-none focus:border-cyan-500"></select>
             <div id="station-list" class="space-y-2.5"></div>
+            <div id="mp3-view" class="hidden"></div>
+            <input type="file" id="mp3-files-input" class="hidden" multiple accept="audio/*,.mp3,.m4a,.aac,.ogg,.opus,.flac,.wav" onchange="onMusicFilesChosen(this, false)">
+            <input type="file" id="mp3-folder-input" class="hidden" webkitdirectory directory multiple onchange="onMusicFilesChosen(this, true)">
         </section>
     </main>
 
@@ -1084,7 +1090,7 @@
         }
 
         const TAB_KEY = 'mi_radio_tab_v1';
-        const TAB_TITLES = { favoritas: 'Favoritas', musicales: 'Musicales', generalistas: 'Generalistas', regionales: 'Regionales' };
+        const TAB_TITLES = { favoritas: 'Favoritas', musicales: 'Musicales', generalistas: 'Generalistas', regionales: 'Regionales', mp3: 'Mis MP3' };
         let currentTab = 'favoritas';
         try { currentTab = localStorage.getItem(TAB_KEY) || 'favoritas'; } catch (e) {}
 
@@ -1221,11 +1227,31 @@
 
         function renderAllLists() {
             const q = searchFilter.trim();
+            const mp3Tab = currentTab === 'mp3';
+            document.getElementById('search-box').placeholder = mp3Tab ? 'Buscar canción, artista o álbum…' : 'Buscar emisora o género...';
+            document.getElementById('mp3-view').classList.toggle('hidden', !mp3Tab);
+            document.getElementById('station-list').classList.toggle('hidden', mp3Tab);
+            if (mp3Tab) {
+                // En Mis MP3 el buscador busca en tus canciones
+                document.querySelectorAll('.tab-btn').forEach(btn => {
+                    const active = btn.dataset.tab === 'mp3';
+                    btn.className = 'tab-btn flex-1 min-w-[68px] px-2 py-1.5 rounded-lg text-[11px] sm:text-xs font-bold whitespace-nowrap transition ' +
+                        (active ? 'bg-cyan-500 text-slate-950 shadow' : 'text-slate-400 hover:text-white hover:bg-slate-800');
+                });
+                document.getElementById('list-title').textContent = q ? `Mis MP3: "${q}"` : 'Mis MP3';
+                document.getElementById('list-count').textContent = mp3Tracks.length ? `${mp3Tracks.length} canciones` : '';
+                renderRegionSelector(false);
+                document.getElementById('btn-onair').classList.add('hidden');
+                document.getElementById('recent-wrap').classList.add('hidden');
+                renderSidebar();
+                renderMp3();
+                return;
+            }
             const list = getVisibleStations();
 
             document.querySelectorAll('.tab-btn').forEach(btn => {
                 const active = !q && btn.dataset.tab === currentTab;
-                btn.className = 'tab-btn py-1.5 rounded-lg text-[11px] sm:text-xs font-bold transition ' +
+                btn.className = 'tab-btn flex-1 min-w-[68px] px-2 py-1.5 rounded-lg text-[11px] sm:text-xs font-bold whitespace-nowrap transition ' +
                     (active ? 'bg-cyan-500 text-slate-950 shadow' : 'text-slate-400 hover:text-white hover:bg-slate-800');
             });
 
@@ -1308,6 +1334,7 @@
             hideToast();
             stopMetadataEngine();
 
+            if (localMode) { localMode = false; audioEl.pause(); audioEl.removeAttribute('src'); }
             wantPlaying = true;
             streamEstablished = false;
             reconnectTries = 0;
@@ -1457,6 +1484,7 @@
 
         // Se llama cuando el audio empieza a sonar: si era una dirección de reserva, se guarda como principal
         function streamAttemptSucceeded() {
+            if (localMode) { clearTimeout(streamStallTimer); return; }
             clearTimeout(streamStallTimer);
             clearTimeout(waitingWatchdog);
             if (reconnectTries > 0) showToast('Reconectado.', 'info');
@@ -1552,6 +1580,11 @@
         }
 
         function togglePlayPause() {
+            if (localMode) {
+                if (audioEl.paused) { wantPlaying = true; audioEl.play().catch(() => {}); }
+                else { wantPlaying = false; audioEl.pause(); }
+                return;
+            }
             if (!currentStationId) {
                 const ordered = getPlaybackOrder();
                 if (ordered.length > 0) playStation(ordered[0].id);
@@ -1571,6 +1604,7 @@
         }
 
         function playNext() {
+            if (localMode) { localNext(false); return; }
             const ordered = getPlaybackOrder();
             if (ordered.length === 0) return;
             const idx = ordered.findIndex(s => s.id === currentStationId);
@@ -1578,6 +1612,7 @@
         }
 
         function playPrevious() {
+            if (localMode) { localPrev(); return; }
             const ordered = getPlaybackOrder();
             if (ordered.length === 0) return;
             const idx = ordered.findIndex(s => s.id === currentStationId);
@@ -1586,7 +1621,7 @@
 
         function bindAudioEvents() {
             audioEl.addEventListener('playing', () => {
-                try { localStorage.setItem(WAS_PLAYING_KEY, currentStationId || ''); } catch (e) {}
+                try { if (!localMode) localStorage.setItem(WAS_PLAYING_KEY, currentStationId || ''); } catch (e) {}
                 streamAttemptSucceeded();
                 isPlaying = true;
                 setDockPlaybackState('playing');
@@ -1598,6 +1633,7 @@
                 setDockPlaybackState('loading');
                 // Si se queda cargando más de 15 s, tratarlo como corte de señal
                 clearTimeout(waitingWatchdog);
+                if (localMode) return;
                 const attempt = streamAttemptId;
                 waitingWatchdog = setTimeout(() => {
                     const station = findStation(currentStationId);
@@ -1606,6 +1642,7 @@
             });
 
             audioEl.addEventListener('ended', () => {
+                if (localMode) { localNext(true); return; }
                 const station = findStation(currentStationId);
                 if (station && wantPlaying) streamAttemptFailed(station, streamAttemptId);
             });
@@ -1618,6 +1655,12 @@
             });
 
             audioEl.addEventListener('error', () => {
+                if (localMode) {
+                    if (!audioEl.getAttribute('src')) return;
+                    showToast('No se puede reproducir este archivo. Paso al siguiente.', 'error');
+                    setTimeout(() => localNext(true), 800);
+                    return;
+                }
                 // Solo cuenta si había un stream cargado (al vaciar el src también salta 'error')
                 if (!currentStationId || hlsInstance || !audioEl.getAttribute('src')) return;
                 const station = findStation(currentStationId);
@@ -1663,7 +1706,7 @@
                 eqOverlay.classList.remove('hidden');
                 liveBadge.className = 'inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[10px] font-extrabold tracking-wider uppercase bg-rose-500/20 text-rose-400 border border-rose-500/30';
                 liveDot.className = 'w-1.5 h-1.5 rounded-full bg-rose-500 animate-ping';
-                liveLabel.textContent = 'EN DIRECTO';
+                liveLabel.textContent = localMode ? 'REPRODUCIENDO' : 'EN DIRECTO';
             } else if (state === 'loading') {
                 loadIcon.classList.remove('hidden');
                 liveBadge.className = 'inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[10px] font-extrabold tracking-wider uppercase bg-amber-500/20 text-amber-300';
@@ -3145,6 +3188,30 @@
         let lastNpKey = '';
         function updateNowPanel(force) {
             if (!document.body.classList.contains('wide')) return;
+            if (localMode && mp3Queue[mp3Index]) {
+                const t = mp3Queue[mp3Index];
+                const key = 'local|' + t.id + '|' + isPlaying;
+                if (key === lastNpKey && !force) return;
+                lastNpKey = key;
+                document.getElementById('np-station-title').textContent = 'Mis MP3';
+                document.getElementById('np-list-title').textContent = 'A continuación';
+                const npArt = document.getElementById('np-art');
+                npArt.dataset.key = 'local' + t.id;
+                npArt.innerHTML = coverHTML(t.coverUrl);
+                document.getElementById('np-song').textContent = t.title;
+                document.getElementById('np-sub').textContent = `${t.artist} · ${t.album}${t.year ? ' · ' + t.year : ''}`;
+                const l = lyricsLinks(`${t.artist} - ${t.title}`);
+                document.getElementById('np-actions').innerHTML = `
+                    <a href="${l.musixmatch}" target="_blank" rel="noopener" class="py-2 rounded-full text-xs font-bold text-center bg-white text-black col-span-2">🎤 Letra</a>`;
+                const next = mp3Queue.slice(mp3Index + 1, mp3Index + 9);
+                document.getElementById('np-history').innerHTML = next.length ? next.map((x, k) => `
+                    <button onclick="playLocalTrack(${mp3Index + 1 + k})" class="w-full flex items-center gap-2.5 p-1.5 rounded-lg hover:bg-white/5 text-left">
+                        <div class="w-9 h-9 rounded-md overflow-hidden shrink-0">${coverHTML(x.coverUrl)}</div>
+                        <div class="min-w-0"><p class="text-xs font-semibold text-slate-200 truncate">${escapeHTML(x.title)}</p>
+                        <p class="text-[10px] text-slate-500 truncate">${escapeHTML(x.artist)}</p></div>
+                    </button>`).join('') : '<p class="text-xs text-slate-500">Fin de la lista.</p>';
+                return;
+            }
             const st = findStation(currentStationId);
             const song = currentSong;
             const nowText = document.getElementById('dock-now-playing').textContent.trim();
@@ -3153,6 +3220,7 @@
             lastNpKey = key;
 
             document.getElementById('np-station-title').textContent = st ? st.name : 'Sonando ahora';
+            document.getElementById('np-list-title').textContent = 'Ha sonado';
             // Carátula del disco si la hay; si no, el logo de la emisora (pintado aquí, no copiado)
             const npArtKey = (st && st.id) + '|' + (currentDynamicArt || '');
             const npArt = document.getElementById('np-art');
@@ -3246,6 +3314,467 @@
                 kissSocket = null;
                 try { sock.onclose = null; sock.close(); } catch (e) {}
             }
+        }
+
+        // =========================================================================
+        // 20. LECTOR DE ETIQUETAS (ID3v2.2 / 2.3 / 2.4 e ID3v1), sin librerías externas
+        // =========================================================================
+        const ID3_TEXT = {
+            TIT2: 'title', TT2: 'title', TPE1: 'artist', TP1: 'artist', TPE2: 'albumArtist', TP2: 'albumArtist',
+            TALB: 'album', TAL: 'album', TRCK: 'track', TRK: 'track', TPOS: 'disc', TPA: 'disc',
+            TYER: 'year', TYE: 'year', TDRC: 'year', TCON: 'genre', TCO: 'genre'
+        };
+
+        function id3Syncsafe(b, o) { return ((b[o] & 0x7f) << 21) | ((b[o + 1] & 0x7f) << 14) | ((b[o + 2] & 0x7f) << 7) | (b[o + 3] & 0x7f); }
+        function id3Unsync(b) {
+            const out = new Uint8Array(b.length); let j = 0;
+            for (let i = 0; i < b.length; i++) { out[j++] = b[i]; if (b[i] === 0xff && b[i + 1] === 0x00) i++; }
+            return out.subarray(0, j);
+        }
+        function id3Decode(bytes, enc) {
+            try {
+                let label = 'iso-8859-1';
+                if (enc === 3) label = 'utf-8';
+                else if (enc === 2) label = 'utf-16be';
+                else if (enc === 1) {
+                    if (bytes[0] === 0xfe && bytes[1] === 0xff) { label = 'utf-16be'; bytes = bytes.subarray(2); }
+                    else { label = 'utf-16le'; if (bytes[0] === 0xff && bytes[1] === 0xfe) bytes = bytes.subarray(2); }
+                }
+                return new TextDecoder(label).decode(bytes).split('\u0000').filter(Boolean)[0] || '';
+            } catch (e) { return ''; }
+        }
+        // Posición del final de un texto terminado en nulo (1 byte o 2 bytes alineados en UTF-16)
+        function id3TextEnd(b, start, enc) {
+            if (enc === 1 || enc === 2) {
+                for (let i = start; i + 1 < b.length; i += 2) if (b[i] === 0 && b[i + 1] === 0) return i;
+                return b.length;
+            }
+            for (let i = start; i < b.length; i++) if (b[i] === 0) return i;
+            return b.length;
+        }
+
+        // Devuelve { title, artist, album, albumArtist, track, disc, year, genre, picture: {data, mime} }
+        async function readAudioTags(file, wantPicture = true) {
+            const tags = {};
+            try {
+                const head = new Uint8Array(await file.slice(0, 10).arrayBuffer());
+                if (head[0] === 0x49 && head[1] === 0x44 && head[2] === 0x33) {
+                    const ver = head[3], flags = head[5], size = id3Syncsafe(head, 6);
+                    let buf = new Uint8Array(await file.slice(10, 10 + Math.min(size, 12e6)).arrayBuffer());
+                    if ((flags & 0x80) && ver < 4) buf = id3Unsync(buf);
+                    let pos = 0;
+                    if (flags & 0x40) pos = ver >= 4 ? id3Syncsafe(buf, 0) : 4 + ((buf[0] << 24) | (buf[1] << 16) | (buf[2] << 8) | buf[3]);
+                    const idLen = ver === 2 ? 3 : 4, hdrLen = ver === 2 ? 6 : 10;
+                    let picture = null;
+                    while (pos + hdrLen <= buf.length) {
+                        const id = String.fromCharCode(...buf.subarray(pos, pos + idLen));
+                        if (!/^[A-Z0-9]+$/.test(id)) break; // relleno o fin de etiqueta
+                        let fsize, fflags = 0;
+                        if (ver === 2) fsize = (buf[pos + 3] << 16) | (buf[pos + 4] << 8) | buf[pos + 5];
+                        else if (ver >= 4) fsize = id3Syncsafe(buf, pos + 4);
+                        else fsize = ((buf[pos + 4] << 24) | (buf[pos + 5] << 16) | (buf[pos + 6] << 8) | buf[pos + 7]) >>> 0;
+                        if (ver >= 3) fflags = buf[pos + 9];
+                        let data = buf.subarray(pos + hdrLen, pos + hdrLen + fsize);
+                        pos += hdrLen + fsize;
+                        if (!fsize || data.length < fsize) break;
+                        if (ver >= 4) {
+                            if (fflags & 0x01) data = data.subarray(4);      // indicador de longitud
+                            if (fflags & 0x02) data = id3Unsync(data);       // desincronización por marco
+                        }
+                        if (ID3_TEXT[id] && !tags[ID3_TEXT[id]]) {
+                            const v = id3Decode(data.subarray(1), data[0]).trim();
+                            if (v) tags[ID3_TEXT[id]] = v;
+                        } else if ((id === 'APIC' || id === 'PIC') && wantPicture) {
+                            const enc = data[0];
+                            let p, mime;
+                            if (id === 'PIC') {
+                                const fmt = String.fromCharCode(...data.subarray(1, 4)).toLowerCase();
+                                mime = fmt === 'png' ? 'image/png' : 'image/jpeg'; p = 4;
+                            } else {
+                                const e = id3TextEnd(data, 1, 0);
+                                mime = new TextDecoder('iso-8859-1').decode(data.subarray(1, e)) || 'image/jpeg';
+                                if (!mime.includes('/')) mime = 'image/' + mime.toLowerCase().replace('jpg', 'jpeg');
+                                p = e + 1;
+                            }
+                            const picType = data[p]; p += 1;
+                            const de = id3TextEnd(data, p, enc);
+                            p = de + ((enc === 1 || enc === 2) ? 2 : 1);
+                            const img = data.subarray(p);
+                            // Preferir la portada (tipo 3); si no, la primera imagen
+                            if (img.length > 100 && (!picture || picType === 3)) picture = { data: img.slice(), mime };
+                        }
+                    }
+                    if (picture) tags.picture = picture;
+                }
+                // ID3v1 al final del archivo (si faltan datos)
+                if (!tags.title || !tags.artist) {
+                    const tail = new Uint8Array(await file.slice(Math.max(0, file.size - 128)).arrayBuffer());
+                    if (tail[0] === 0x54 && tail[1] === 0x41 && tail[2] === 0x47) {
+                        const t = (a, b) => new TextDecoder('iso-8859-1').decode(tail.subarray(a, b)).replace(/\u0000.*$/, '').trim();
+                        tags.title = tags.title || t(3, 33);
+                        tags.artist = tags.artist || t(33, 63);
+                        tags.album = tags.album || t(63, 93);
+                        tags.year = tags.year || t(93, 97);
+                        if (!tags.track && tail[125] === 0 && tail[126]) tags.track = String(tail[126]);
+                    }
+                }
+            } catch (e) {}
+            if (tags.track) tags.trackNo = parseInt(tags.track, 10) || 0;
+            if (tags.disc) tags.discNo = parseInt(tags.disc, 10) || 0;
+            if (tags.year) tags.year = (String(tags.year).match(/\d{4}/) || [''])[0];
+            return tags;
+        }
+
+        // =========================================================================
+        // 21. MIS MP3: biblioteca local (canciones, artistas, álbumes)
+        // =========================================================================
+        const AUDIO_EXT = /\.(mp3|m4a|aac|ogg|oga|opus|flac|wav)$/i;
+        const COVER_NAME = /(^|\/)(cover|folder|front|portada|album)[^\/]*\.(jpe?g|png|webp)$/i;
+        let mp3Tracks = [];          // { id, file, path, title, artist, album, albumArtist, trackNo, discNo, year, coverUrl, albumKey }
+        let mp3View = 'canciones';   // canciones | artistas | albumes
+        let mp3Filter = null;        // { type: 'artist'|'album', value, label }
+        let mp3Queue = [];
+        let mp3Index = -1;
+        let localMode = false;
+        let mp3Loading = null;       // { done, total }
+        const albumCovers = {};      // albumKey -> url
+        const coll = new Intl.Collator('es', { sensitivity: 'base', numeric: true });
+
+        // ---- Carpeta recordada (solo Chrome/Edge de ordenador) ----
+        const canPickDir = 'showDirectoryPicker' in window;
+        function idbHandles(mode, fn) {
+            return new Promise((resolve) => {
+                try {
+                    const req = indexedDB.open('mi-radio-fm', 1);
+                    req.onupgradeneeded = () => req.result.createObjectStore('handles');
+                    req.onsuccess = () => {
+                        const tx = req.result.transaction('handles', mode);
+                        const r = fn(tx.objectStore('handles'));
+                        tx.oncomplete = () => resolve(r && r.result);
+                        tx.onerror = () => resolve(null);
+                    };
+                    req.onerror = () => resolve(null);
+                } catch (e) { resolve(null); }
+            });
+        }
+        let savedDirHandle = null;
+        idbHandles('readonly', st => st.get('musicDir')).then(h => { savedDirHandle = h || null; if (currentTab === 'mp3') renderAllLists(); });
+
+        async function pickMusicFolder() {
+            if (!canPickDir) { document.getElementById('mp3-folder-input').click(); return; }
+            try {
+                const dir = await window.showDirectoryPicker({ mode: 'read', id: 'mi-radio-musica' });
+                savedDirHandle = dir;
+                idbHandles('readwrite', st => st.put(dir, 'musicDir'));
+                await loadFromDirHandle(dir);
+            } catch (e) { /* cancelado */ }
+        }
+
+        async function reopenSavedFolder() {
+            if (!savedDirHandle) return;
+            try {
+                const perm = await savedDirHandle.requestPermission({ mode: 'read' });
+                if (perm !== 'granted') return;
+                await loadFromDirHandle(savedDirHandle);
+            } catch (e) { showToast('No se pudo abrir la carpeta. Elígela de nuevo.', 'error'); }
+        }
+
+        async function loadFromDirHandle(dir) {
+            const entries = [];
+            mp3Loading = { done: 0, total: 0, scanning: true };
+            renderAllLists();
+            async function walk(handle, prefix) {
+                for await (const [name, h] of handle.entries()) {
+                    if (h.kind === 'directory') await walk(h, prefix + name + '/');
+                    else if (AUDIO_EXT.test(name) || COVER_NAME.test(name)) entries.push({ h, path: prefix + name });
+                }
+            }
+            await walk(dir, dir.name + '/');
+            const files = [];
+            for (const e of entries) { try { const f = await e.h.getFile(); files.push({ file: f, path: e.path }); } catch (err) {} }
+            await addMusicFiles(files, true);
+        }
+
+        function onMusicFilesChosen(input, isFolder) {
+            const list = [...(input.files || [])].map(f => ({ file: f, path: f.webkitRelativePath || f.name }));
+            input.value = '';
+            if (list.length) addMusicFiles(list, isFolder);
+        }
+
+        async function addMusicFiles(list, replace) {
+            const audio = list.filter(x => AUDIO_EXT.test(x.file.name));
+            const imgs = list.filter(x => COVER_NAME.test(x.path) && !AUDIO_EXT.test(x.file.name));
+            if (!audio.length) { mp3Loading = null; showToast('No he encontrado archivos de música ahí.', 'error'); renderAllLists(); return; }
+            if (replace) clearMp3Library();
+
+            // Imágenes de carpeta (cover.jpg, folder.jpg...) por directorio
+            const dirCover = {};
+            imgs.forEach(x => { const d = x.path.replace(/[^\/]*$/, ''); if (!dirCover[d]) dirCover[d] = x.file; });
+
+            mp3Loading = { done: 0, total: audio.length };
+            renderAllLists();
+            const known = new Set(mp3Tracks.map(t => t.path + '|' + t.file.size));
+            let lastPaint = Date.now();
+
+            for (const x of audio) {
+                if (known.has(x.path + '|' + x.file.size)) { mp3Loading.done++; continue; }
+                const dir = x.path.replace(/[^\/]*$/, '');
+                const folderName = (dir.split('/').filter(Boolean).pop() || '');
+                const base = x.file.name.replace(/\.[^.]+$/, '');
+                // Si el nombre es "Artista - Título", usarlo cuando falten etiquetas
+                const fromName = base.replace(/^\d+[\s.\-_]+/, '').split(/\s+-\s+/);
+
+                const tags = AUDIO_EXT.test(x.file.name) && /\.mp3$/i.test(x.file.name) ? await readAudioTags(x.file, true) : {};
+                const artist = tags.artist || (fromName.length > 1 ? fromName[0] : 'Artista desconocido');
+                const albumArtist = tags.albumArtist || artist;
+                const album = tags.album || folderName || 'Sin álbum';
+                const albumKey = (albumArtist + '|' + album).toLowerCase();
+
+                if (!albumCovers[albumKey]) {
+                    if (tags.picture) albumCovers[albumKey] = URL.createObjectURL(new Blob([tags.picture.data], { type: tags.picture.mime }));
+                    else if (dirCover[dir]) albumCovers[albumKey] = URL.createObjectURL(dirCover[dir]);
+                }
+
+                mp3Tracks.push({
+                    id: 'loc' + mp3Tracks.length + '_' + Date.now().toString(36),
+                    file: x.file, path: x.path,
+                    title: tags.title || (fromName.length > 1 ? fromName.slice(1).join(' - ') : base),
+                    artist, albumArtist, album, albumKey,
+                    trackNo: tags.trackNo || (parseInt(base, 10) || 0),
+                    discNo: tags.discNo || 1,
+                    year: tags.year || '',
+                    genre: tags.genre || ''
+                });
+                mp3Loading.done++;
+                if (Date.now() - lastPaint > 400) { lastPaint = Date.now(); renderAllLists(); }
+            }
+            // Carátula del álbum para todas sus pistas
+            mp3Tracks.forEach(t => { t.coverUrl = albumCovers[t.albumKey] || null; });
+            mp3Loading = null;
+            showToast(`${mp3Tracks.length} canciones en tu biblioteca.`, 'info');
+            renderAllLists();
+        }
+
+        function clearMp3Library() {
+            Object.values(albumCovers).forEach(u => { try { URL.revokeObjectURL(u); } catch (e) {} });
+            Object.keys(albumCovers).forEach(k => delete albumCovers[k]);
+            mp3Tracks = [];
+            mp3Filter = null;
+        }
+
+        // ---- Orden y agrupación ----
+        function sortTracks(list) {
+            return [...list].sort((a, b) =>
+                coll.compare(a.albumArtist, b.albumArtist) || coll.compare(a.album, b.album) ||
+                (a.discNo - b.discNo) || (a.trackNo - b.trackNo) || coll.compare(a.title, b.title));
+        }
+
+        function visibleTracks() {
+            const q = searchFilter.toLowerCase().trim();
+            let list = mp3Tracks;
+            if (mp3Filter && mp3Filter.type === 'artist') list = list.filter(t => t.albumArtist === mp3Filter.value || t.artist === mp3Filter.value);
+            if (mp3Filter && mp3Filter.type === 'album') list = list.filter(t => t.albumKey === mp3Filter.value);
+            if (q) list = list.filter(t => (t.title + ' ' + t.artist + ' ' + t.album).toLowerCase().includes(q));
+            return sortTracks(list);
+        }
+
+        function groupArtists() {
+            const map = new Map();
+            mp3Tracks.forEach(t => {
+                const k = t.albumArtist;
+                if (!map.has(k)) map.set(k, { name: k, songs: 0, albums: new Set(), cover: null });
+                const a = map.get(k); a.songs++; a.albums.add(t.albumKey); if (!a.cover && t.coverUrl) a.cover = t.coverUrl;
+            });
+            const q = searchFilter.toLowerCase().trim();
+            return [...map.values()].filter(a => !q || a.name.toLowerCase().includes(q)).sort((a, b) => coll.compare(a.name, b.name));
+        }
+
+        function groupAlbums(onlyArtist) {
+            const map = new Map();
+            mp3Tracks.forEach(t => {
+                if (onlyArtist && t.albumArtist !== onlyArtist && t.artist !== onlyArtist) return;
+                if (!map.has(t.albumKey)) map.set(t.albumKey, { key: t.albumKey, album: t.album, artist: t.albumArtist, year: t.year, songs: 0, cover: t.coverUrl });
+                const a = map.get(t.albumKey); a.songs++; if (!a.year && t.year) a.year = t.year;
+            });
+            const q = searchFilter.toLowerCase().trim();
+            return [...map.values()]
+                .filter(a => !q || (a.album + ' ' + a.artist).toLowerCase().includes(q))
+                .sort((a, b) => coll.compare(a.artist, b.artist) || (a.year || '').localeCompare(b.year || '') || coll.compare(a.album, b.album));
+        }
+
+        // ---- Pintado ----
+        const coverHTML = (url, cls = '') => url
+            ? `<img src="${url}" class="w-full h-full object-cover ${cls}" alt="">`
+            : `<div class="w-full h-full flex items-center justify-center bg-gradient-to-br from-slate-700 to-slate-900 text-slate-300 text-xl">♪</div>`;
+
+        function setMp3View(v) { mp3View = v; mp3Filter = null; renderAllLists(); }
+        function openMp3Artist(name) { mp3Filter = { type: 'artist', value: name, label: name }; renderAllLists(); window.scrollTo({ top: 0 }); }
+        function openMp3Album(key) {
+            const t = mp3Tracks.find(x => x.albumKey === key);
+            mp3Filter = { type: 'album', value: key, label: t ? `${t.album} · ${t.albumArtist}` : 'Álbum' };
+            renderAllLists(); window.scrollTo({ top: 0 });
+        }
+        function mp3Back() { mp3Filter = null; renderAllLists(); }
+
+        function renderMp3() {
+            const box = document.getElementById('mp3-view');
+            const desk = isDesktop();
+            const seg = (v, label) => `<button onclick="setMp3View('${v}')" class="px-3 py-1.5 rounded-full text-xs font-bold ${mp3View === v && !mp3Filter ? 'bg-white text-black' : 'bg-slate-800 text-slate-300 hover:bg-slate-700'}">${label}</button>`;
+
+            const loaders = `
+                <div class="flex flex-wrap gap-2">
+                    <button onclick="document.getElementById('mp3-files-input').click()" class="px-3.5 py-2 rounded-xl bg-cyan-500 text-slate-950 text-xs font-extrabold hover:bg-cyan-400">🎵 Elegir canciones</button>
+                    <button onclick="pickMusicFolder()" class="px-3.5 py-2 rounded-xl bg-slate-800 text-white text-xs font-bold hover:bg-slate-700">📁 Elegir carpeta</button>
+                    ${savedDirHandle && !mp3Tracks.length ? `<button onclick="reopenSavedFolder()" class="px-3.5 py-2 rounded-xl bg-emerald-500/20 text-emerald-300 text-xs font-bold hover:bg-emerald-500/30">↻ Abrir «${escapeHTML(savedDirHandle.name)}»</button>` : ''}
+                    ${mp3Tracks.length ? `<button onclick="if(confirm('¿Vaciar la biblioteca? Tus archivos no se borran.')){clearMp3Library();renderAllLists();}" class="px-3 py-2 rounded-xl text-slate-500 text-xs hover:text-rose-400">Vaciar</button>` : ''}
+                </div>`;
+
+            if (mp3Loading) {
+                box.innerHTML = loaders + `<div class="mt-6 p-6 rounded-2xl bg-slate-900/60 border border-slate-800 text-center">
+                    <p class="text-sm font-bold text-white">${mp3Loading.scanning && !mp3Loading.total ? 'Buscando canciones en la carpeta…' : `Leyendo etiquetas… ${mp3Loading.done} / ${mp3Loading.total}`}</p>
+                    <div class="mt-3 h-1.5 rounded-full bg-slate-800 overflow-hidden"><div class="h-full bg-cyan-400" style="width:${mp3Loading.total ? Math.round(100 * mp3Loading.done / mp3Loading.total) : 5}%"></div></div>
+                </div>`;
+                return;
+            }
+            if (!mp3Tracks.length) {
+                box.innerHTML = loaders + `<div class="mt-6 p-6 rounded-2xl bg-slate-900/60 border border-slate-800 text-sm text-slate-400 leading-relaxed">
+                    <p class="font-bold text-white mb-1">Escucha tus propios MP3</p>
+                    <p>Elige canciones sueltas o una carpeta entera de tu dispositivo. La app lee sus etiquetas (título, artista, álbum, número de pista y carátula) y las ordena por artista y álbum.</p>
+                    <p class="mt-2 text-xs text-slate-500">Los archivos no se suben a ningún sitio: se reproducen directamente desde tu dispositivo.${canPickDir ? ' En este navegador la carpeta se recuerda para la próxima vez.' : ' En el móvil tendrás que elegirlos de nuevo cada vez que abras la app.'}</p>
+                </div>`;
+                return;
+            }
+
+            let html = loaders + `<div class="flex items-center gap-2 mt-4 mb-4">${seg('canciones', 'Canciones')}${seg('artistas', 'Artistas')}${seg('albumes', 'Álbumes')}</div>`;
+
+            if (mp3Filter) {
+                html += `<button onclick="mp3Back()" class="text-xs font-bold text-cyan-300 mb-3">← Volver</button>`;
+                if (mp3Filter.type === 'artist' && !searchFilter.trim()) {
+                    const albums = groupAlbums(mp3Filter.value);
+                    html += `<h3 class="text-xl font-black text-white mb-3">${escapeHTML(mp3Filter.label)}</h3>`;
+                    html += albumsGridHTML(albums, desk);
+                    html += `<p class="mt-5 mb-2 text-xs font-bold uppercase tracking-wider text-slate-500">Todas sus canciones</p>`;
+                } else if (mp3Filter.type === 'album') {
+                    const first = mp3Tracks.find(t => t.albumKey === mp3Filter.value);
+                    html += `<div class="flex items-end gap-4 mb-4">
+                        <div class="w-28 h-28 sm:w-40 sm:h-40 rounded-xl overflow-hidden shadow-2xl shrink-0">${coverHTML(first && first.coverUrl)}</div>
+                        <div class="min-w-0"><p class="text-[11px] font-bold uppercase text-slate-400">Álbum</p>
+                        <h3 class="text-xl sm:text-3xl font-black text-white leading-tight">${escapeHTML(first ? first.album : '')}</h3>
+                        <p class="text-sm text-slate-300 mt-1">${escapeHTML(first ? first.albumArtist : '')}${first && first.year ? ' · ' + first.year : ''}</p></div>
+                    </div>`;
+                }
+                html += tracksHTML(visibleTracks());
+            } else if (mp3View === 'artistas') {
+                const artists = groupArtists();
+                html += `<div class="${desk ? 'grid grid-cols-[repeat(auto-fill,minmax(150px,1fr))] gap-4' : 'space-y-1.5'}">` + artists.map(a => desk ? `
+                    <button onclick="openMp3Artist(${JSON.stringify(a.name).replace(/"/g, '&quot;')})" class="p-3 rounded-xl bg-slate-900/50 hover:bg-slate-800/70 text-left">
+                        <div class="aspect-square rounded-full overflow-hidden shadow-xl mb-3">${coverHTML(a.cover)}</div>
+                        <p class="text-sm font-bold text-white truncate">${escapeHTML(a.name)}</p>
+                        <p class="text-xs text-slate-400">${a.albums.size} ${a.albums.size === 1 ? 'álbum' : 'álbumes'} · ${a.songs} canc.</p>
+                    </button>` : `
+                    <button onclick="openMp3Artist(${JSON.stringify(a.name).replace(/"/g, '&quot;')})" class="w-full flex items-center gap-3 p-2 rounded-xl hover:bg-slate-800/60 text-left">
+                        <div class="w-12 h-12 rounded-full overflow-hidden shrink-0">${coverHTML(a.cover)}</div>
+                        <div class="min-w-0"><p class="text-sm font-bold text-white truncate">${escapeHTML(a.name)}</p>
+                        <p class="text-xs text-slate-400">${a.albums.size} ${a.albums.size === 1 ? 'álbum' : 'álbumes'} · ${a.songs} canciones</p></div>
+                    </button>`).join('') + `</div>`;
+            } else if (mp3View === 'albumes') {
+                html += albumsGridHTML(groupAlbums(), desk);
+            } else {
+                html += tracksHTML(visibleTracks());
+            }
+            box.innerHTML = html;
+        }
+
+        function albumsGridHTML(albums, desk) {
+            return `<div class="grid ${desk ? 'grid-cols-[repeat(auto-fill,minmax(160px,1fr))] gap-4' : 'grid-cols-2 gap-3'}">` + albums.map(a => `
+                <button onclick="openMp3Album(${JSON.stringify(a.key).replace(/"/g, '&quot;')})" class="p-2.5 rounded-xl bg-slate-900/50 hover:bg-slate-800/70 text-left">
+                    <div class="aspect-square rounded-lg overflow-hidden shadow-xl mb-2">${coverHTML(a.cover)}</div>
+                    <p class="text-sm font-bold text-white truncate">${escapeHTML(a.album)}</p>
+                    <p class="text-xs text-slate-400 truncate">${escapeHTML(a.artist)}${a.year ? ' · ' + a.year : ''}</p>
+                </button>`).join('') + `</div>`;
+        }
+
+        let mp3RenderedList = [];
+        function tracksHTML(list) {
+            mp3RenderedList = list;
+            if (!list.length) return `<p class="text-xs text-slate-500 p-4 text-center">No hay canciones que coincidan.</p>`;
+            const curId = localMode && mp3Queue[mp3Index] ? mp3Queue[mp3Index].id : null;
+            const shown = list.slice(0, 2000);
+            return `
+                <div class="flex gap-2 mb-3">
+                    <button onclick="playMp3List(false)" class="px-4 py-2 rounded-full bg-emerald-500 text-black text-xs font-extrabold hover:scale-[1.03]">▶ Reproducir</button>
+                    <button onclick="playMp3List(true)" class="px-4 py-2 rounded-full bg-slate-800 text-white text-xs font-bold hover:bg-slate-700">🔀 Aleatorio</button>
+                    <span class="ml-auto self-center text-[11px] text-slate-500">${list.length} canciones</span>
+                </div>
+                <div class="space-y-0.5">` + shown.map((t, i) => `
+                    <button onclick="playMp3At(${i})" class="w-full flex items-center gap-3 p-2 rounded-lg text-left ${t.id === curId ? 'bg-slate-800/90' : 'hover:bg-slate-800/50'}">
+                        <span class="w-6 text-right text-xs ${t.id === curId ? 'text-emerald-400' : 'text-slate-500'} shrink-0">${t.id === curId ? '♫' : (t.trackNo || '')}</span>
+                        <div class="w-10 h-10 rounded-md overflow-hidden shrink-0">${coverHTML(t.coverUrl)}</div>
+                        <div class="min-w-0 flex-1">
+                            <p class="text-sm font-semibold truncate ${t.id === curId ? 'text-emerald-400' : 'text-white'}">${escapeHTML(t.title)}</p>
+                            <p class="text-xs text-slate-400 truncate">${escapeHTML(t.artist)} · ${escapeHTML(t.album)}</p>
+                        </div>
+                    </button>`).join('') + `</div>` +
+                (list.length > 2000 ? `<p class="text-xs text-slate-500 p-3 text-center">Se muestran las primeras 2000. Usa el buscador para encontrar el resto.</p>` : '');
+        }
+
+        // ---- Reproducción ----
+        function playMp3List(shuffle) {
+            const list = [...mp3RenderedList];
+            if (!list.length) return;
+            if (shuffle) for (let i = list.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [list[i], list[j]] = [list[j], list[i]]; }
+            mp3Queue = list;
+            playLocalTrack(0);
+        }
+        function playMp3At(i) { mp3Queue = [...mp3RenderedList]; playLocalTrack(i); }
+
+        let localUrl = null;
+        function playLocalTrack(i) {
+            const t = mp3Queue[i];
+            if (!t) return;
+            mp3Index = i;
+            // Parar la radio si sonaba
+            stopMetadataEngine();
+            clearTimeout(reconnectTimer);
+            clearTimeout(waitingWatchdog);
+            stopCurrentStream();
+            localMode = true;
+            currentStationId = null;
+            wantPlaying = true;
+            streamEstablished = false;
+            currentDynamicArt = null;
+            setCurrentSong(null);
+            hideToast();
+
+            if (localUrl) { try { URL.revokeObjectURL(localUrl); } catch (e) {} }
+            localUrl = URL.createObjectURL(t.file);
+            document.documentElement.style.setProperty('--station-color', '#10b981');
+            document.getElementById('dock-station-name').textContent = t.title;
+            document.getElementById('dock-artwork-content').innerHTML = coverHTML(t.coverUrl);
+            updateNowPlayingUI(`${t.artist} · ${t.album}`, 'Mis MP3');
+            setDockPlaybackState('loading');
+
+            audioEl.src = localUrl;
+            audioEl.play().catch(() => { wantPlaying = false; setDockPlaybackState('paused'); });
+
+            if ('mediaSession' in navigator) {
+                navigator.mediaSession.metadata = new MediaMetadata({
+                    title: t.title, artist: t.artist, album: t.album,
+                    artwork: t.coverUrl ? [{ src: t.coverUrl, sizes: '512x512' }] : []
+                });
+            }
+            renderAllLists();
+        }
+
+        function localNext(auto) {
+            if (!mp3Queue.length) return;
+            if (mp3Index + 1 < mp3Queue.length) playLocalTrack(mp3Index + 1);
+            else if (!auto) playLocalTrack(0);
+            else { wantPlaying = false; setDockPlaybackState('paused'); }
+        }
+        function localPrev() {
+            if (audioEl.currentTime > 3 || mp3Index <= 0) { audioEl.currentTime = 0; if (audioEl.paused) audioEl.play().catch(() => {}); return; }
+            playLocalTrack(mp3Index - 1);
         }
 
         // =========================================================================
