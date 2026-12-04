@@ -1681,6 +1681,7 @@
         // 5. MOTOR AVANZADO DE DETECCIÓN EN TIEMPO REAL ("SONANDO AHORA")
         // =========================================================================
         function stopMetadataEngine() {
+            closeKissSocket();
             if (metadataTimer) {
                 clearInterval(metadataTimer);
                 metadataTimer = null;
@@ -1692,6 +1693,7 @@
         }
 
         function startUniversalMetadataEngine(station) {
+            if (station.id === 'kissfm') openKissSocket(station);
             lastSongTime = 0;
             showScheduledProgram(station); // mostrar el programa de inmediato mientras se buscan datos
             const runCycle = async () => {
@@ -1710,6 +1712,11 @@
         }
 
         async function detectNowPlayingForStation(station) {
+            if (station.id === 'kissfm') {
+                const k = getKissLast();
+                if (k && Date.now() - k.at < 6 * 60000) applyDetectedMetadata(station, k.text, k.img, 'Kiss FM');
+                return;
+            }
             // Si la emisora no tiene dirección guardada, usar la que está sonando
             const url = (station.url || streamCandidates[streamIndex] || '').trim();
             if (!url) return;
@@ -2321,7 +2328,7 @@
         // --- Aplicar metadatos detectados a UI y MediaSession ---
         let lastMetaText = '';
         let lastSongTime = 0;
-        const MUSIC_SOURCES = ['Triton', 'Icecast', 'Shoutcast', 'ICY', 'OnlineRadioBox'];
+        const MUSIC_SOURCES = ['Triton', 'Icecast', 'Shoutcast', 'ICY', 'OnlineRadioBox', 'Kiss FM'];
 
         function applyDetectedMetadata(station, titleText, artUrl, sourceLabel) {
             if (currentStationId !== station.id || !titleText) return;
@@ -2978,6 +2985,10 @@
         const onAirInfo = {};
 
         async function fetchNowInfo(st) {
+            if (st.id === 'kissfm') {
+                const k = getKissLast();
+                if (k && Date.now() - k.at < 6 * 60000) return { kind: 'song', text: k.text };
+            }
             const url = (st.url || (streamCache[st.id] || [])[0] || '').trim();
             try {
                 const az = url.match(/^(https?:\/\/[^\/]+)\/listen\/([^\/]+)\//i);
@@ -3176,6 +3187,65 @@
                     </div>
                     <a href="${lyricsLinks(h.t).musixmatch}" target="_blank" rel="noopener" title="Letra" class="text-xs text-slate-500 hover:text-white px-1">🎤</a>
                 </div>`).join('') || '<p class="text-xs text-slate-500">Aún no hay canciones detectadas.</p>';
+        }
+
+        // =========================================================================
+        // 19. KISS FM: canción en tiempo real (canal WebSocket de su propio reproductor)
+        //     Mensaje: id;TÍTULO;ARTISTA;carátula.jpg;id;TÍTULO;ARTISTA;...  (el primero es el actual)
+        // =========================================================================
+        const KISS_WS = 'wss://caratulaskiss.azurewebsites.net/api/metadata?username=';
+        const KISS_COVERS = 'https://caratulaskiss.azurewebsites.net/Covers/';
+        const KISS_LAST_KEY = 'mi_radio_kiss_last_v1';
+        let kissSocket = null;
+        let kissRetry = null;
+
+        function getKissLast() {
+            try { return JSON.parse(localStorage.getItem(KISS_LAST_KEY) || 'null'); } catch (e) { return null; }
+        }
+
+        const titleCase = t => (t || '').toLowerCase().replace(/(^|[\s\-(/&'"¿¡.])(\p{L})/gu, (m, a, b) => a + b.toUpperCase());
+
+        function parseKissMessage(msg) {
+            const parts = String(msg || '').split(';');
+            const songs = [];
+            for (let i = 0; i + 3 < parts.length; i += 4) {
+                const [, title, artist, cover] = parts.slice(i, i + 4);
+                if (!title) continue;
+                songs.push({
+                    text: `${titleCase(artist)} - ${titleCase(title)}`.replace(/^ - /, ''),
+                    img: cover && !/^default\.jpg$/i.test(cover) ? KISS_COVERS + cover : null
+                });
+            }
+            return songs;
+        }
+
+        function openKissSocket(station) {
+            closeKissSocket();
+            const user = Math.random().toString(36).slice(2, 7);
+            try { kissSocket = new WebSocket(KISS_WS + user); } catch (e) { kissSocket = null; return; }
+            kissSocket.onmessage = ev => {
+                const songs = parseKissMessage(ev.data);
+                if (!songs.length) return;
+                const now = { text: songs[0].text, img: songs[0].img, at: Date.now() };
+                try { localStorage.setItem(KISS_LAST_KEY, JSON.stringify(now)); } catch (e) {}
+                if (currentStationId === station.id) applyDetectedMetadata(station, now.text, now.img, 'Kiss FM');
+            };
+            kissSocket.onclose = () => {
+                // Si se corta y seguimos en Kiss FM, reconectar al rato
+                if (currentStationId === station.id && kissSocket) {
+                    clearTimeout(kissRetry);
+                    kissRetry = setTimeout(() => { if (currentStationId === station.id) openKissSocket(station); }, 15000);
+                }
+            };
+        }
+
+        function closeKissSocket() {
+            clearTimeout(kissRetry);
+            if (kissSocket) {
+                const sock = kissSocket;
+                kissSocket = null;
+                try { sock.onclose = null; sock.close(); } catch (e) {}
+            }
         }
 
         // =========================================================================
