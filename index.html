@@ -1140,8 +1140,7 @@
 
         const TAB_KEY = 'mi_radio_tab_v1';
         const TAB_TITLES = { favoritas: 'Favoritas', musicales: 'Musicales', generalistas: 'Generalistas', regionales: 'Regionales', mp3: 'Mis MP3' };
-        let currentTab = 'favoritas';
-        try { currentTab = localStorage.getItem(TAB_KEY) || 'favoritas'; } catch (e) {}
+        let currentTab = 'favoritas'; // al abrir, siempre en Favoritas
 
         function setTab(tab) {
             currentTab = TAB_TITLES[tab] ? tab : 'favoritas';
@@ -2888,6 +2887,8 @@
         function renderRecents(visible) {
             const wrap = document.getElementById('recent-wrap');
             const list = recentStations.map(r => stations.find(s => s.id === r.id) || rbStations.find(s => s.id === r.id) || r);
+            // La fila de "escuchadas hace poco" ya no se muestra en el móvil (se sigue guardando para reanudar)
+            visible = false;
             if (!visible || list.length < 2) { wrap.classList.add('hidden'); return; }
             wrap.classList.remove('hidden');
             document.getElementById('recent-row').innerHTML = list.map(st => `
