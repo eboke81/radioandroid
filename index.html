@@ -438,6 +438,10 @@
                 <h3 class="text-base font-bold text-white">Añadir nueva emisora</h3>
                 <button onclick="closeModal('modal-add')" class="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800">✕</button>
             </div>
+            <button type="button" onclick="document.getElementById('playlist-file').click()"
+                class="w-full py-3 rounded-xl bg-slate-950 border border-dashed border-slate-700 hover:border-cyan-500/60 text-sm font-bold text-slate-200 transition">📂 Importar desde archivos .m3u / .pls</button>
+            <p class="mt-1.5 mb-4 text-[11px] text-slate-500 text-center">Puedes elegir varios a la vez (los de VLC sirven). En el ordenador también puedes arrastrarlos a la ventana.</p>
+            <input type="file" id="playlist-file" multiple class="hidden" onchange="importPlaylistFiles(this.files); this.value='';">
             <form id="add-station-form" class="space-y-3.5">
                 <div>
                     <label class="block text-xs font-semibold text-slate-300 mb-1">Nombre *</label>
@@ -653,7 +657,7 @@
         const SVG_LOGOS = {
             'rac1': `<svg viewBox="0 0 100 100" class="w-full h-full"><rect width="100" height="100" fill="#2563eb"/><rect x="0" y="0" width="100" height="10" fill="#0f172a" opacity="0.2"/><text x="41" y="61" font-family="Inter,Arial,sans-serif" font-weight="900" font-size="27" fill="#ffffff" text-anchor="middle" letter-spacing="-1">RAC</text><circle cx="79" cy="51" r="14" fill="#facc15"/><text x="79" y="60" font-family="Inter,Arial,sans-serif" font-weight="900" font-size="24" fill="#0f172a" text-anchor="middle">1</text></svg>`,
             'catradio': `<svg viewBox="0 0 100 100" class="w-full h-full"><rect width="100" height="100" fill="#dc2626"/><path d="M16 30 L35 30 L35 41 L27 41 L27 59 L35 59 L35 70 L16 70 Z" fill="#ffffff"/><text x="64" y="48" font-family="Inter,Arial,sans-serif" font-weight="900" font-size="19" fill="#ffffff" text-anchor="middle">CAT</text><text x="64" y="66" font-family="Inter,Arial,sans-serif" font-weight="800" font-size="13" fill="#fde047" text-anchor="middle">RÀDIO</text></svg>`,
-            'formula24': `<svg viewBox="0 0 100 100" class="w-full h-full"><rect width="100" height="100" fill="#0a0a0a"/><path d="M0 0 L100 0 L100 22 L0 36 Z" fill="#ef4444"/><path d="M0 82 L100 68 L100 100 L0 100 Z" fill="#facc15"/><text x="50" y="55" font-family="Inter,Arial,sans-serif" font-weight="900" font-size="26" fill="#ffffff" text-anchor="middle" letter-spacing="-1">RF<tspan fill="#facc15">24</tspan></text><text x="50" y="71" font-family="Inter,Arial,sans-serif" font-weight="800" font-size="8.5" fill="#cbd5e1" text-anchor="middle" letter-spacing="1.5">FÓRMULA 1</text></svg>`,
+            'formula24': `<svg viewBox="0 0 100 100" class="w-full h-full"><rect width="100" height="100" fill="#0a0a0a"/><path d="M0 0 L100 0 L100 22 L0 36 Z" fill="#ef4444"/><path d="M0 82 L100 68 L100 100 L0 100 Z" fill="#facc15"/><text x="50" y="55" font-family="Inter,Arial,sans-serif" font-weight="900" font-size="26" fill="#ffffff" text-anchor="middle" letter-spacing="-1">RF<tspan fill="#facc15">24</tspan></text><text x="50" y="71" font-family="Inter,Arial,sans-serif" font-weight="800" font-size="8.5" fill="#cbd5e1" text-anchor="middle" letter-spacing="1.5">RADIO</text></svg>`,
             'rac105': `<svg viewBox="0 0 100 100" class="w-full h-full"><defs><linearGradient id="g105" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#ea580c"/><stop offset="100%" stop-color="#7c2d12"/></linearGradient></defs><rect width="100" height="100" fill="url(#g105)"/><text x="50" y="42" font-family="Inter,Arial,sans-serif" font-weight="900" font-size="22" fill="#ffffff" text-anchor="middle" letter-spacing="1">RAC</text><rect x="18" y="49" width="64" height="30" rx="8" fill="#ffffff"/><text x="50" y="71" font-family="Inter,Arial,sans-serif" font-weight="900" font-size="22" fill="#ea580c" text-anchor="middle">105</text></svg>`,
             'los40classic': `<svg viewBox="0 0 100 100" class="w-full h-full"><defs><linearGradient id="g40c" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#ca8a04"/><stop offset="100%" stop-color="#713f12"/></linearGradient></defs><rect width="100" height="100" fill="url(#g40c)"/><circle cx="50" cy="44" r="27" fill="none" stroke="#fef3c7" stroke-width="2.5" stroke-dasharray="5 3"/><text x="50" y="52" font-family="Inter,Arial,sans-serif" font-weight="900" font-size="23" fill="#ffffff" text-anchor="middle">LOS40</text><rect x="16" y="66" width="68" height="18" rx="9" fill="#18181b"/><text x="50" y="78" font-family="Inter,Arial,sans-serif" font-weight="800" font-size="10.5" fill="#fde047" text-anchor="middle" letter-spacing="1.5">CLASSIC</text></svg>`,
             'los40': `<svg viewBox="0 0 100 100" class="w-full h-full"><rect width="100" height="100" fill="#14532d"/><circle cx="28" cy="30" r="18" fill="#16a34a" opacity="0.9"/><circle cx="72" cy="32" r="16" fill="#22c55e" opacity="0.8"/><circle cx="52" cy="70" r="20" fill="#eab308" opacity="0.85"/><text x="50" y="57" font-family="Inter,Arial,sans-serif" font-weight="900" font-size="24" fill="#ffffff" text-anchor="middle">LOS40</text></svg>`,
@@ -695,11 +699,11 @@
             },
             {
                 id: 'formula24',
-                category: 'regionales',
+                category: 'musicales',
                 website: 'radioformula24.es',
                 searchName: 'Formula 24',
                 name: 'Radio Fórmula 24',
-                genre: 'Motor / Fórmula 1',
+                genre: 'Música / Éxitos',
                 url: 'https://stream.rubostudio.es/listen/formula24/radio.mp3',
                 color: '#ef4444',
                 favorite: true,
@@ -2553,11 +2557,17 @@
         // =========================================================================
         // 7. GESTIÓN DE EMISORAS, VOLUMEN Y TEMPORIZADOR DE APAGADO
         // =========================================================================
-        document.getElementById('add-station-form').addEventListener('submit', (e) => {
+        document.getElementById('add-station-form').addEventListener('submit', async (e) => {
             e.preventDefault();
             const name = document.getElementById('field-name').value.trim();
             const genre = document.getElementById('field-genre').value.trim() || 'Radio Online';
-            const url = document.getElementById('field-url').value.trim();
+            let url = document.getElementById('field-url').value.trim();
+            // Si es la dirección de una lista (.pls / .m3u), sacar la emisión de dentro
+            if (/\.(pls|m3u)(\?|$)/i.test(url)) {
+                const txt = await fetchTextWithFallback(url, 8000);
+                const r = txt && parsePlaylistText(txt, '');
+                if (r && r.items.length) url = r.items[0].url;
+            }
             const logoUrl = document.getElementById('field-logo').value.trim();
             const color = document.getElementById('field-color').value || '#2563eb';
             const category = document.getElementById('field-category').value || 'musicales';
@@ -2583,6 +2593,109 @@
             e.target.reset();
             showToast(`"${name}" añadida a Favoritas.`, 'info');
             playStation(newStation.id);
+        });
+
+        // ---- Importar emisoras desde listas .m3u / .m3u8 / .pls (las de VLC, Winamp...) ----
+        function parsePlaylistText(text, fileName) {
+            const base = (fileName || '').replace(/\.[^.]+$/, '').replace(/[_]+/g, ' ').trim();
+            text = String(text || '').replace(/^\uFEFF/, '');
+            // Un .m3u8 de streaming (HLS) no es una lista de emisoras
+            if (/#EXT-X-(TARGETDURATION|MEDIA-SEQUENCE|STREAM-INF)/i.test(text)) return { hls: true, items: [] };
+            const items = [];
+            const fixUrl = u => u.trim().replace(/^icy:\/\//i, 'http://');
+            const isUrl = u => /^https?:\/\/\S+$/i.test(u);
+            if (/^\s*\[playlist\]/i.test(text) || /^\s*File\d+\s*=/im.test(text)) {
+                const files = {}, titles = {};
+                text.split(/\r?\n/).forEach(l => {
+                    let m = l.match(/^\s*File(\d+)\s*=\s*(.+)$/i); if (m) files[m[1]] = fixUrl(m[2]);
+                    m = l.match(/^\s*Title(\d+)\s*=\s*(.*)$/i); if (m) titles[m[1]] = m[2].trim();
+                });
+                Object.keys(files).sort((a, b) => a - b).forEach(k => { if (isUrl(files[k])) items.push({ url: files[k], name: titles[k] || '' }); });
+            } else {
+                let info = null;
+                text.split(/\r?\n/).forEach(raw => {
+                    const l = raw.trim();
+                    if (!l) return;
+                    if (/^#EXTINF/i.test(l)) {
+                        const attrs = {};
+                        const rest = l.replace(/([\w-]+)="([^"]*)"/g, (m, k, v) => { attrs[k.toLowerCase()] = v; return ''; });
+                        const c = rest.indexOf(',');
+                        info = { name: c >= 0 ? rest.slice(c + 1).trim() : '', logo: attrs['tvg-logo'] || '', group: attrs['group-title'] || '' };
+                        return;
+                    }
+                    if (l.startsWith('#')) return;
+                    const u = fixUrl(l);
+                    if (isUrl(u)) items.push({ url: u, name: info ? info.name : '', logo: info ? info.logo : '', group: info ? info.group : '' });
+                    info = null;
+                });
+            }
+            items.forEach((it, i) => {
+                if (!it.name || /^https?:\/\//i.test(it.name)) it.name = base ? (items.length > 1 ? `${base} ${i + 1}` : base) : (it.url.split('/')[2] || 'Emisora');
+            });
+            return { hls: false, items };
+        }
+        const normStreamUrl = u => String(u || '').trim().toLowerCase().replace(/^https?:\/\//, '').replace(/\/+$/, '').replace(/;$/, '');
+        function colorFromName(name) {
+            const palette = ['#2563eb', '#db2777', '#16a34a', '#ea580c', '#7c3aed', '#0891b2', '#dc2626', '#ca8a04', '#4f46e5', '#059669'];
+            let h = 0; for (const ch of name) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+            return palette[h % palette.length];
+        }
+        async function importPlaylistFiles(fileList) {
+            const files = [...(fileList || [])];
+            if (!files.length) return;
+            const found = []; let hls = 0, empty = 0;
+            for (const f of files) {
+                if (f.size > 3 * 1024 * 1024) { empty++; continue; } // eso no es una lista de emisoras
+                let txt = '';
+                try { txt = await f.text(); } catch (e) {}
+                const r = parsePlaylistText(txt, f.name);
+                if (r.hls) { hls++; continue; }
+                if (!r.items.length) { empty++; continue; }
+                found.push(...r.items);
+            }
+            const known = new Set();
+            stations.forEach(st => [st.url, ...(st.altUrls || [])].forEach(u => u && known.add(normStreamUrl(u))));
+            const fresh = []; let dup = 0;
+            for (const it of found) {
+                const k = normStreamUrl(it.url);
+                if (known.has(k)) { dup++; continue; }
+                known.add(k); fresh.push(it);
+            }
+            const notes = [];
+            if (dup) notes.push(`${dup} ya las tenías`);
+            if (hls) notes.push(`${hls} archivo(s) .m3u8 de vídeo/streaming no son listas de emisoras`);
+            if (empty) notes.push(`${empty} archivo(s) sin emisoras`);
+            if (!fresh.length) { showToast('No hay emisoras nuevas que importar' + (notes.length ? ` (${notes.join(', ')}).` : '.'), 'info'); return; }
+            const preview = fresh.slice(0, 8).map(x => '• ' + x.name).join('\n') + (fresh.length > 8 ? `\n… y ${fresh.length - 8} más` : '');
+            if (!confirm(`Se han encontrado ${fresh.length} emisora(s) nueva(s)${notes.length ? ' (' + notes.join(', ') + ')' : ''}:\n\n${preview}\n\n¿Añadirlas a Favoritas?`)) return;
+            const category = document.getElementById('field-category').value || 'musicales';
+            const now = Date.now();
+            [...fresh].reverse().forEach((it, i) => {
+                stations.unshift({
+                    id: `custom-${now}-${i}`,
+                    name: it.name.slice(0, 60),
+                    genre: it.group || 'Importada',
+                    url: it.url,
+                    logoUrl: it.logo && /^https?:\/\//i.test(it.logo) ? it.logo : null,
+                    category,
+                    color: colorFromName(it.name),
+                    favorite: true,
+                    isDefault: false
+                });
+            });
+            saveStations();
+            closeModal('modal-add');
+            setTab('favoritas');
+            renderAllLists();
+            showToast(`${fresh.length} emisora(s) importada(s) a Favoritas.`, 'info');
+        }
+        // Arrastrar archivos .m3u / .pls a la ventana (ordenador)
+        window.addEventListener('dragover', e => { if (e.dataTransfer && [...(e.dataTransfer.items || [])].some(i => i.kind === 'file')) e.preventDefault(); });
+        window.addEventListener('drop', e => {
+            const files = [...((e.dataTransfer && e.dataTransfer.files) || [])].filter(f => /\.(m3u8?|pls)$/i.test(f.name));
+            if (!files.length) return;
+            e.preventDefault();
+            importPlaylistFiles(files);
         });
 
         function toggleFavorite(id) {
