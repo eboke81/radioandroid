@@ -250,6 +250,7 @@
             <button onclick="openLiked()" class="w-full text-left px-3 py-1.5 rounded-lg text-sm font-semibold text-slate-300 hover:text-white hover:bg-white/5">❤️ Mis canciones</button>
             <button onclick="openHistory()" class="w-full text-left px-3 py-1.5 rounded-lg text-sm font-semibold text-slate-300 hover:text-white hover:bg-white/5">🕘 Historial</button>
             <button onclick="openCarMode()" class="w-full text-left px-3 py-1.5 rounded-lg text-sm font-semibold text-slate-300 hover:text-white hover:bg-white/5">🚗 Modo coche</button>
+            <button onclick="openFootball()" class="w-full text-left px-3 py-1.5 rounded-lg text-sm font-semibold text-slate-300 hover:text-white hover:bg-white/5">⚽ Modo fútbol</button>
             <button onclick="openModal('modal-add')" class="w-full text-left px-3 py-1.5 rounded-lg text-sm font-semibold text-slate-300 hover:text-white hover:bg-white/5">➕ Añadir emisora</button>
             <p class="px-3 pt-4 pb-1 text-[11px] font-bold uppercase tracking-wider text-slate-500">Escuchadas hace poco</p>
             <div id="sidebar-recents" class="overflow-y-auto flex-1 min-h-0 space-y-0.5"></div>
@@ -331,6 +332,7 @@
                             <span id="live-label">EN ESPERA</span>
                         </span>
                         <!-- Etiqueta discreta con el origen del metadato -->
+                        <button id="football-chip" onclick="openFootball()" class="hidden px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">⚽ <span id="football-chip-val">0 s</span></button>
                         <span id="meta-source-tag" class="text-[10px] font-semibold text-slate-400 tracking-wide">
                             • Listo
                         </span>
@@ -493,6 +495,7 @@
                 <button onclick="closeModal('modal-menu'); openLiked()" class="w-full text-left px-3.5 py-3 rounded-xl bg-slate-950 border border-slate-800 hover:border-cyan-500/50 text-sm font-semibold">❤️ Mis canciones</button>
                 <button onclick="closeModal('modal-menu'); openHistory()" class="w-full text-left px-3.5 py-3 rounded-xl bg-slate-950 border border-slate-800 hover:border-cyan-500/50 text-sm font-semibold">🕘 Canciones que han sonado</button>
                 <button onclick="closeModal('modal-menu'); openCarMode()" class="w-full text-left px-3.5 py-3 rounded-xl bg-slate-950 border border-slate-800 hover:border-cyan-500/50 text-sm font-semibold">🚗 Modo coche</button>
+                <button onclick="closeModal('modal-menu'); openFootball()" class="w-full text-left px-3.5 py-3 rounded-xl bg-slate-950 border border-slate-800 hover:border-cyan-500/50 text-sm font-semibold">⚽ Modo fútbol (cuadrar con la tele)</button>
                 <button onclick="closeModal('modal-menu'); openEq()" class="w-full text-left px-3.5 py-3 rounded-xl bg-slate-950 border border-slate-800 hover:border-cyan-500/50 text-sm font-semibold">🎚️ Ecualizador (Mis MP3)</button>
                 <button onclick="closeModal('modal-menu'); openModal('modal-add')" class="w-full text-left px-3.5 py-3 rounded-xl bg-slate-950 border border-slate-800 hover:border-cyan-500/50 text-sm font-semibold">➕ Añadir emisora</button>
                 <button onclick="exportBackup()" class="w-full text-left px-3.5 py-3 rounded-xl bg-slate-950 border border-slate-800 hover:border-cyan-500/50 text-sm font-semibold">💾 Guardar copia de seguridad</button>
@@ -500,6 +503,40 @@
                 <button onclick="closeModal('modal-menu'); restoreDefaultStations()" class="w-full text-left px-3.5 py-3 rounded-xl bg-slate-950 border border-slate-800 hover:border-rose-500/50 text-sm font-semibold text-rose-300">↺ Restaurar lista original</button>
             </div>
             <input type="file" id="import-file" accept="application/json,.json" class="hidden" onchange="importBackup(this.files[0]); this.value='';">
+        </div>
+    </div>
+
+    <!-- MODAL: MODO FÚTBOL (retraso para cuadrar con la tele) -->
+    <div id="modal-football" class="hidden fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-end sm:items-center justify-center p-4" onclick="if (event.target === this) closeModal('modal-football')">
+        <div class="bg-slate-900 border border-slate-800 w-full max-w-md rounded-2xl p-4 shadow-2xl max-h-[88vh] overflow-y-auto">
+            <div class="flex items-center justify-between mb-2 px-1">
+                <h3 class="text-base font-bold text-white">⚽ Modo fútbol</h3>
+                <div class="flex items-center gap-2">
+                    <label class="flex items-center gap-2 text-xs font-bold text-slate-300 cursor-pointer">
+                        <input type="checkbox" id="fb-on" onchange="fbSetOn(this.checked)" class="w-4 h-4 accent-emerald-500"> Activado
+                    </label>
+                    <button onclick="closeModal('modal-football')" class="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800">✕</button>
+                </div>
+            </div>
+            <p class="px-1 text-xs text-slate-400">Retrasa la radio para que los goles se canten a la vez que los ves en la tele.</p>
+            <div class="my-4 text-center">
+                <div class="text-[11px] font-bold uppercase tracking-wider text-slate-500" id="fb-station">—</div>
+                <div class="text-5xl font-extrabold text-white tabular-nums mt-1" id="fb-value">0 s</div>
+                <div class="text-xs font-semibold text-emerald-300 mt-1 h-4" id="fb-status"></div>
+            </div>
+            <div class="grid grid-cols-5 gap-2">
+                <button onclick="fbAdjust(-5)" class="py-3 rounded-xl bg-slate-950 border border-slate-800 hover:border-emerald-500/60 text-sm font-extrabold text-white active:scale-95 transition">−5</button>
+                <button onclick="fbAdjust(-1)" class="py-3 rounded-xl bg-slate-950 border border-slate-800 hover:border-emerald-500/60 text-sm font-extrabold text-white active:scale-95 transition">−1</button>
+                <button onclick="fbAdjust(1)" class="py-3 rounded-xl bg-slate-950 border border-slate-800 hover:border-emerald-500/60 text-sm font-extrabold text-white active:scale-95 transition">+1</button>
+                <button onclick="fbAdjust(5)" class="py-3 rounded-xl bg-slate-950 border border-slate-800 hover:border-emerald-500/60 text-sm font-extrabold text-white active:scale-95 transition">+5</button>
+                <button onclick="fbAdjust(10)" class="py-3 rounded-xl bg-slate-950 border border-slate-800 hover:border-emerald-500/60 text-sm font-extrabold text-white active:scale-95 transition">+10</button>
+            </div>
+            <button onclick="fbGoLive()" class="mt-3 w-full py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-bold text-slate-200 transition">⏭ Volver al directo (sin retraso)</button>
+            <div class="mt-4 rounded-xl bg-slate-950 border border-slate-800 p-3 text-[11px] text-slate-400 space-y-1.5">
+                <p><b class="text-slate-200">Cómo cuadrarlo:</b> espera a una jugada clara (un saque, una falta). Si la radio la cuenta antes de verla, pulsa <b>+</b>; si la cuenta después, pulsa <b>−</b>.</p>
+                <p>Al sumar, la radio se calla esos segundos. Al restar poco, acelera un momento; si restas mucho, vuelve al directo y se calla el tiempo justo.</p>
+                <p>El retraso se guarda para cada emisora. No funciona al enviar al Chromecast ni con Mis MP3. Con más de 60 s, alguna emisora puede cortarse; si pasa, la app lo vuelve a aplicar sola.</p>
+            </div>
         </div>
     </div>
 
@@ -1514,6 +1551,7 @@
         }
 
         function startStreamAttempt(station, index) {
+            fbCancel();
             stopCurrentStream();
             streamIndex = index;
             const attempt = ++streamAttemptId;
@@ -1643,6 +1681,7 @@
             clearTimeout(reconnectTimer);
             clearTimeout(waitingWatchdog);
             clearTimeout(streamStallTimer);
+            fbCancel();
             audioEl.pause();
             if (isCasting()) { try { const m = castSession.getMediaSession(); if (m) m.stop(new chrome.cast.media.StopRequest(), () => {}, () => {}); } catch (e) {} }
             isPlaying = false;
@@ -1651,6 +1690,7 @@
         }
 
         function togglePlayPause() {
+            if (!localMode && fbHoldTimer) { fbCancel(); stopByUser(); fbPaint(); return; }
             if (!localMode && pendingLocalResume) { resumeLocal(); return; }
             if (localMode) {
                 if (audioEl.paused) { wantPlaying = true; audioEl.play().catch(() => {}); }
@@ -1700,6 +1740,7 @@
                 setDockPlaybackState('playing');
                 renderAllLists();
                 if ('mediaSession' in navigator) navigator.mediaSession.playbackState = 'playing';
+                if (!localMode) fbOnPlaying();
             });
 
             addAudioListener('waiting', () => {
@@ -1724,6 +1765,7 @@
 
             addAudioListener('pause', () => {
                 if (isCasting() && !localMode) return; // la radio suena en el Chromecast
+                if (fbHoldTimer && !localMode) return; // pausa del modo fútbol: sigue sonando
                 isPlaying = false;
                 if (!wantPlaying) setDockPlaybackState('paused');
                 renderAllLists();
@@ -2803,7 +2845,8 @@
             castSession.loadMedia(req).then(() => {
                 // Que el Chromecast acepte la orden no significa que suene: esperar a que diga "reproduciendo"
                 const media = castSession && castSession.getMediaSession();
-                if (!media) { bad('sin sesión'); return; }
+                // Algunas teles (p. ej. Samsung) reproducen pero no informan del estado: darlo por bueno
+                if (!media) { ok(); return; }
                 const P = chrome.cast.media.PlayerState;
                 const check = () => {
                     if (media.playerState === P.PLAYING) ok();
@@ -2840,6 +2883,141 @@
                 if (err && err.name === 'NotFoundError') showToast('No se ha encontrado ningún altavoz compatible en tu wifi.', 'error');
                 else if (err && err.name !== 'AbortError') showToast('No se pudo enviar el audio a ese dispositivo (' + (err && err.name || 'error') + ').', 'error');
             });
+        }
+
+        // =========================================================================
+        // MODO FÚTBOL: retrasar la radio para cuadrarla con la tele
+        //  - Sumar retraso: se pausa la emisión esos segundos (el servidor guarda lo que va llegando)
+        //  - Restar poco: se reproduce a 1,5x hasta recuperar los segundos
+        //  - Restar mucho / volver al directo: se reconecta al directo y se aplica el retraso nuevo
+        // =========================================================================
+        const FOOTBALL_KEY = 'mi_radio_football_v1';
+        let fb = { on: false, delays: {} };
+        try { fb = Object.assign(fb, JSON.parse(localStorage.getItem(FOOTBALL_KEY) || '{}')); } catch (e) {}
+        let fbApplied = 0, fbTarget = 0, fbAppliedAttempt = -1;
+        let fbHoldTimer = null, fbHoldStart = 0, fbHoldLen = 0, fbRateTimer = null, fbRateStart = 0, fbUiTimer = null;
+        const FB_MAX = 120;
+        const fbSave = () => { try { localStorage.setItem(FOOTBALL_KEY, JSON.stringify(fb)); } catch (e) {} };
+        const fbActive = () => fb.on && !localMode && !isCasting() && !!currentStationId;
+
+        function fbCancel() {
+            clearTimeout(fbHoldTimer); fbHoldTimer = null;
+            clearTimeout(fbRateTimer); fbRateTimer = null;
+            try { radioEl.playbackRate = 1; } catch (e) {}
+        }
+        // Parar lo que se esté haciendo, contando el tiempo ya aplicado
+        function fbInterrupt() {
+            if (fbHoldTimer) { clearTimeout(fbHoldTimer); fbHoldTimer = null; fbApplied += (Date.now() - fbHoldStart) / 1000; }
+            if (fbRateTimer) { clearTimeout(fbRateTimer); fbRateTimer = null; try { radioEl.playbackRate = 1; } catch (e) {} fbApplied -= (Date.now() - fbRateStart) / 2000; }
+            fbApplied = Math.max(0, fbApplied);
+        }
+        function fbSync() {
+            if (!fbActive() || !streamEstablished || fbHoldTimer || fbRateTimer) { fbPaint(); return; }
+            const diff = fbTarget - fbApplied;
+            if (diff > 0.4) {
+                fbHoldStart = Date.now(); fbHoldLen = diff;
+                radioEl.pause();
+                document.getElementById('live-label').textContent = '⚽ RETRASANDO';
+                fbHoldTimer = setTimeout(() => {
+                    fbHoldTimer = null;
+                    fbApplied += diff;
+                    radioEl.play().catch(() => {});
+                    fbSync();
+                }, diff * 1000);
+            } else {
+                if (radioEl.paused && wantPlaying) radioEl.play().catch(() => {});
+                if (diff < -0.4) {
+                    fbRateStart = Date.now();
+                    radioEl.playbackRate = 1.5; // recupera 1 s cada 2 s
+                    fbRateTimer = setTimeout(() => {
+                        fbRateTimer = null;
+                        try { radioEl.playbackRate = 1; } catch (e) {}
+                        fbApplied = fbTarget;
+                        fbSync();
+                    }, -diff * 2000);
+                }
+            }
+            fbPaint();
+            clearInterval(fbUiTimer);
+            if (fbHoldTimer || fbRateTimer) fbUiTimer = setInterval(fbPaint, 400);
+        }
+        function fbSetTarget(v) {
+            fbTarget = Math.max(0, Math.min(FB_MAX, Math.round(v)));
+            if (currentStationId) { fb.delays[currentStationId] = fbTarget; fbSave(); }
+        }
+        function fbAdjust(delta) {
+            if (!fb.on) { fbSetOn(true); }
+            if (!currentStationId || localMode) { showToast('Pon primero una emisora.', 'info'); return; }
+            if (isCasting()) { showToast('El modo fútbol no funciona mientras envías al Chromecast.', 'info'); return; }
+            fbInterrupt();
+            fbSetTarget(fbTarget + delta);
+            // Restar mucho: más rápido volver al directo y callar solo el retraso nuevo
+            if (fbApplied - fbTarget > 15) { fbCancel(); fbPaint(); playStation(currentStationId); return; }
+            fbSync();
+        }
+        function fbGoLive() {
+            fbSetTarget(0);
+            fbCancel();
+            if (currentStationId && !localMode && (isPlaying || wantPlaying)) playStation(currentStationId);
+            fbPaint();
+        }
+        function fbSetOn(v) {
+            fb.on = !!v; fbSave();
+            if (fb.on) {
+                fbTarget = (currentStationId && fb.delays[currentStationId]) || 0;
+                fbAppliedAttempt = streamAttemptId;
+                fbSync();
+            } else {
+                const was = fbApplied + (fbHoldTimer ? 0 : 0);
+                fbCancel();
+                fbTarget = 0;
+                if (was > 0.5 && currentStationId && !localMode && (isPlaying || wantPlaying)) playStation(currentStationId);
+            }
+            fbPaint();
+        }
+        // Cada vez que arranca una conexión nueva (cambio de emisora o reconexión): aplicar el retraso guardado
+        function fbOnPlaying() {
+            if (!fb.on || localMode || isCasting()) return;
+            if (fbAppliedAttempt === streamAttemptId) return;
+            const reconnect = fbAppliedAttempt !== -1 && fbLastStation === currentStationId && fbApplied > 0.5;
+            fbAppliedAttempt = streamAttemptId;
+            fbLastStation = currentStationId;
+            fbApplied = 0;
+            fbTarget = fb.delays[currentStationId] || 0;
+            if (fbTarget > 0) {
+                if (reconnect) showToast(`Se cortó la señal: vuelvo a aplicar el retraso de ${fbTarget} s.`, 'info');
+                setTimeout(fbSync, 200);
+            }
+            fbPaint();
+        }
+        let fbLastStation = null;
+        function fbPaint() {
+            const chip = document.getElementById('football-chip');
+            const show = fb.on && !!currentStationId && !localMode;
+            if (chip) {
+                chip.classList.toggle('hidden', !show);
+                document.getElementById('football-chip-val').textContent = `${fbTarget} s`;
+            }
+            const modal = document.getElementById('modal-football');
+            if (!modal || modal.classList.contains('hidden')) { if (!fbHoldTimer && !fbRateTimer) clearInterval(fbUiTimer); return; }
+            document.getElementById('fb-on').checked = fb.on;
+            const st = currentStationId && findStation(currentStationId);
+            document.getElementById('fb-station').textContent = localMode ? 'Mis MP3 (no se aplica)' : (st ? st.name : 'Sin emisora');
+            document.getElementById('fb-value').textContent = `${fbTarget} s`;
+            let status = '';
+            if (!fb.on) status = 'Desactivado';
+            else if (isCasting()) status = 'No se aplica en el Chromecast';
+            else if (fbHoldTimer) status = `Retrasando… ${Math.max(0, Math.ceil(fbHoldLen - (Date.now() - fbHoldStart) / 1000))} s`;
+            else if (fbRateTimer) status = 'Adelantando (velocidad 1,5x)…';
+            else if (fbTarget > 0 && (isPlaying || wantPlaying)) status = '✓ Retraso aplicado';
+            else if (fbTarget > 0) status = 'Se aplicará al darle al play';
+            document.getElementById('fb-status').textContent = status;
+            if (!fbHoldTimer && !fbRateTimer) clearInterval(fbUiTimer);
+        }
+        function openFootball() {
+            if (!fb.on) fbTarget = (currentStationId && fb.delays[currentStationId]) || 0;
+            openModal('modal-football');
+            fbPaint();
         }
 
         // =========================================================================
