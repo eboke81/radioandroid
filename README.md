@@ -53,10 +53,20 @@ Reproductor de radio online para el móvil y el ordenador, con más de 60 emisor
 - **Reanudar al abrir**: si se cerró mientras sonaba, al volver sigue con la misma emisora.
 - **⏱ Temporizador de apagado**: 15, 30, 45 o 60 minutos.
 
+## 📲 Pasar a otro dispositivo
+
+- Genera un QR y un enlace con tus favoritas, emisoras añadidas, ecualizador, modo fútbol y canciones que te gustan.
+- Ábrelo en el otro móvil o en el PC y se carga todo, sin cuentas ni servidores (los datos van dentro del enlace).
+
 ## ⚽ Modo fútbol
 
 - Retrasa la radio (0–120 s) para que los goles se canten a la vez que se ven en la tele.
 - Botones −5, −1, +1, +5, +10 y "Volver al directo". El retraso se guarda para cada emisora y se vuelve a aplicar solo al reconectar o cambiar de emisora.
+
+## 🎧 Mis MP3: ordenar y agrupar
+
+- Ordena las canciones por artista, álbum, título, duración, estilo o año (ascendente o descendente).
+- Vistas por Artistas, Álbumes, Estilos y Años. La duración se calcula sola y se guarda con la biblioteca.
 
 ## 🚗 Modo coche
 
