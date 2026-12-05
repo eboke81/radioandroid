@@ -1524,6 +1524,8 @@
             setDockPlaybackState('loading');
             streamStallTimer = setTimeout(fail, 12000);
 
+            if (isCasting()) { castLoad(station, streamUrl, isHls, attempt, fail); return; }
+
             if (isHls && typeof Hls !== 'undefined' && Hls.isSupported()) {
                 hlsInstance = new Hls({ enableWorker: true, lowLatencyMode: true });
                 hlsInstance.loadSource(streamUrl);
@@ -1569,7 +1571,7 @@
 
         async function streamAttemptFailed(station, attempt) {
             if (attempt !== streamAttemptId || currentStationId !== station.id) return; // intento antiguo
-            streamAttemptId++; // invalidar avisos duplicados de este intento
+            const myAttempt = ++streamAttemptId; // invalidar avisos duplicados de este intento
             clearTimeout(streamStallTimer);
             clearTimeout(waitingWatchdog);
 
@@ -1589,6 +1591,7 @@
                 radioBrowserTried = true;
                 showToast(`Buscando una dirección que funcione para ${station.name}...`, 'info');
                 const extra = await findStreamsInRadioBrowser(station);
+                if (streamAttemptId !== myAttempt) return; // mientras tanto se ha empezado otra cosa
                 const fresh = extra.filter(u => !streamCandidates.includes(u));
                 if (fresh.length && currentStationId === station.id) {
                     const from = streamCandidates.length;
@@ -1640,6 +1643,7 @@
             clearTimeout(waitingWatchdog);
             clearTimeout(streamStallTimer);
             audioEl.pause();
+            if (isCasting()) { try { const m = castSession.getMediaSession(); if (m) m.stop(new chrome.cast.media.StopRequest(), () => {}, () => {}); } catch (e) {} }
             isPlaying = false;
             setDockPlaybackState('paused');
             hideToast();
@@ -1688,6 +1692,7 @@
 
         function bindAudioEvents() {
             addAudioListener('playing', () => {
+                if (isCasting() && !localMode) return; // la radio suena en el Chromecast
                 try { if (!localMode) localStorage.setItem(WAS_PLAYING_KEY, currentStationId || ''); } catch (e) {}
                 streamAttemptSucceeded();
                 isPlaying = true;
@@ -1697,6 +1702,7 @@
             });
 
             addAudioListener('waiting', () => {
+                if (isCasting() && !localMode) return; // la radio suena en el Chromecast
                 setDockPlaybackState('loading');
                 // Si se queda cargando más de 15 s, tratarlo como corte de señal
                 clearTimeout(waitingWatchdog);
@@ -1709,12 +1715,14 @@
             });
 
             addAudioListener('ended', () => {
+                if (isCasting() && !localMode) return; // la radio suena en el Chromecast
                 if (localMode) { localNext(true); return; }
                 const station = findStation(currentStationId);
                 if (station && wantPlaying) streamAttemptFailed(station, streamAttemptId);
             });
 
             addAudioListener('pause', () => {
+                if (isCasting() && !localMode) return; // la radio suena en el Chromecast
                 isPlaying = false;
                 if (!wantPlaying) setDockPlaybackState('paused');
                 renderAllLists();
@@ -1722,6 +1730,7 @@
             });
 
             addAudioListener('error', () => {
+                if (isCasting() && !localMode) return; // la radio suena en el Chromecast
                 if (localMode) {
                     if (!audioEl.getAttribute('src')) return;
                     showToast('No se puede reproducir este archivo. Paso al siguiente.', 'error');
@@ -2710,22 +2719,100 @@
         // =========================================================================
         // 10. ENVIAR A UN ALTAVOZ / CHROMECAST (Remote Playback API)
         // =========================================================================
+        // Google Cast (Chromecast, teles con Chromecast integrado, altavoces Nest)
+        let castContext = null, castSession = null, castReady = false;
+        const isCasting = () => !!(castSession && castReady);
+        window.__onGCastApiAvailable = (ok) => {
+            if (!ok || !window.cast || !cast.framework) return;
+            try {
+                castContext = cast.framework.CastContext.getInstance();
+                castContext.setOptions({
+                    receiverApplicationId: chrome.cast.media.DEFAULT_MEDIA_RECEIVER_APP_ID,
+                    autoJoinPolicy: chrome.cast.AutoJoinPolicy.ORIGIN_SCOPED
+                });
+                castReady = true;
+                castContext.addEventListener(cast.framework.CastContextEventType.SESSION_STATE_CHANGED, ev => {
+                    const S = cast.framework.SessionState;
+                    if (ev.sessionState === S.SESSION_STARTED || ev.sessionState === S.SESSION_RESUMED) {
+                        castSession = castContext.getCurrentSession();
+                        paintCastButton();
+                        const name = castSession.getCastDevice().friendlyName || 'el Chromecast';
+                        showToast(`Conectado a ${name}`, 'info');
+                        // Pasar lo que sonaba al Chromecast
+                        if (currentStationId && !localMode && (isPlaying || wantPlaying || ev.sessionState === S.SESSION_STARTED)) playStation(currentStationId);
+                    } else if (ev.sessionState === S.SESSION_ENDED) {
+                        const wasPlaying = isPlaying;
+                        castSession = null;
+                        paintCastButton();
+                        if (!localMode) { isPlaying = false; wantPlaying = false; setDockPlaybackState('paused'); }
+                        if (wasPlaying) showToast('Desconectado del Chromecast. Pulsa ▶ para seguir en este dispositivo.', 'info');
+                    }
+                });
+            } catch (e) { castReady = false; }
+        };
+        (function loadCastSdk() {
+            if (!/^https:$/.test(location.protocol) && location.hostname !== 'localhost') return; // Cast solo funciona en https
+            const sc = document.createElement('script');
+            sc.src = 'https://www.gstatic.com/cv/js/sender/v1/cast_sender.js?loadCastFramework=1';
+            sc.async = true;
+            document.head.appendChild(sc);
+        })();
+
+        function paintCastButton() {
+            const b = document.getElementById('btn-cast');
+            if (!b) return;
+            b.classList.toggle('text-cyan-400', !!castSession);
+            b.classList.toggle('text-slate-300', !castSession);
+            b.title = castSession ? 'Conectado · pulsa para desconectar' : 'Enviar a un altavoz o Chromecast';
+        }
+
+        function castLoad(station, url, isHls, attempt, fail) {
+            if (/^http:\/\//i.test(url)) { fail(); return; } // el Chromecast no acepta http desde una web https
+            const info = new chrome.cast.media.MediaInfo(url, isHls ? 'application/x-mpegurl' : (/\.aac|aac/i.test(url) ? 'audio/aac' : 'audio/mpeg'));
+            info.streamType = chrome.cast.media.StreamType.LIVE;
+            const md = new chrome.cast.media.MusicTrackMediaMetadata();
+            md.title = station.name;
+            md.artist = station.genre || 'Mi Radio FM';
+            md.albumName = 'Mi Radio FM';
+            const logo = (getLogoCandidates(station) || []).find(u => /^https:\/\//i.test(u));
+            if (logo) md.images = [new chrome.cast.Image(logo)];
+            info.metadata = md;
+            const req = new chrome.cast.media.LoadRequest(info);
+            req.autoplay = true;
+            castSession.loadMedia(req).then(() => {
+                if (attempt !== streamAttemptId) return;
+                try { localStorage.setItem(WAS_PLAYING_KEY, currentStationId || ''); } catch (e) {}
+                streamAttemptSucceeded();
+                isPlaying = true; wantPlaying = true;
+                setDockPlaybackState('playing');
+                renderAllLists();
+            }, () => { if (attempt === streamAttemptId) fail(); });
+        }
+
         function castAudio() {
+            if (castReady && castContext) {
+                if (castSession) {
+                    if (confirm('¿Dejar de enviar al Chromecast?')) castContext.endCurrentSession(true);
+                    return;
+                }
+                if (localMode) { showToast('Los MP3 de tu dispositivo no se pueden enviar al Chromecast, solo las emisoras.', 'info'); return; }
+                castContext.requestSession().catch(err => {
+                    if (err && err !== 'cancel') showToast('No se pudo conectar. Comprueba que el Chromecast está en tu misma wifi.', 'error');
+                });
+                return;
+            }
+            // Sin Google Cast (Safari/iPhone: AirPlay) -> Remote Playback API
             if (!audioEl.remote || typeof audioEl.remote.prompt !== 'function') {
-                showToast('Este navegador no permite enviar el audio a otro dispositivo. Prueba con Chrome en Android.', 'error');
+                showToast('Este navegador no permite enviar el audio. Usa Chrome (Android/PC) o Safari (AirPlay).', 'error');
                 return;
             }
             if (!currentStationId || !audioEl.getAttribute('src') && !hlsInstance) {
                 showToast('Pon primero una emisora y luego pulsa enviar.', 'info');
                 return;
             }
-            if (hlsInstance) {
-                showToast('Esta emisora usa un formato (HLS) que no se puede enviar a altavoces. Prueba con otra.', 'error');
-                return;
-            }
             audioEl.remote.prompt().catch(err => {
-                if (err && err.name === 'NotFoundError') showToast('No se ha encontrado ningún Chromecast o altavoz en tu wifi.', 'error');
-                else if (err && err.name !== 'AbortError' && err.name !== 'NotAllowedError') showToast('No se pudo enviar el audio a ese dispositivo.', 'error');
+                if (err && err.name === 'NotFoundError') showToast('No se ha encontrado ningún altavoz compatible en tu wifi.', 'error');
+                else if (err && err.name !== 'AbortError') showToast('No se pudo enviar el audio a ese dispositivo (' + (err && err.name || 'error') + ').', 'error');
             });
         }
 
