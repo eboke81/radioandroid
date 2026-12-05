@@ -1604,7 +1604,8 @@
             stopCurrentStream();
             isPlaying = false;
             setDockPlaybackState('paused');
-            showToast(`No se pudo conectar con ${station.name}. Puede que la emisora esté caída.`, 'error');
+            if (isCasting()) showToast(`${station.name} no se puede reproducir en el Chromecast (${lastCastError || 'su servidor no lo permite'}). En el móvil sí debería sonar.`, 'error');
+            else showToast(`No se pudo conectar con ${station.name}. Puede que la emisora esté caída.`, 'error');
         }
 
         async function findStreamsInRadioBrowser(station) {
@@ -2767,7 +2768,8 @@
         }
 
         function castLoad(station, url, isHls, attempt, fail) {
-            if (/^http:\/\//i.test(url)) { fail(); return; } // el Chromecast no acepta http desde una web https
+            // El Chromecast no acepta http desde una web https: probar la versión https
+            if (/^http:\/\//i.test(url)) url = url.replace(/^http:/i, 'https:');
             const info = new chrome.cast.media.MediaInfo(url, isHls ? 'application/x-mpegurl' : (/\.aac|aac/i.test(url) ? 'audio/aac' : 'audio/mpeg'));
             info.streamType = chrome.cast.media.StreamType.LIVE;
             const md = new chrome.cast.media.MusicTrackMediaMetadata();
@@ -2779,15 +2781,39 @@
             info.metadata = md;
             const req = new chrome.cast.media.LoadRequest(info);
             req.autoplay = true;
-            castSession.loadMedia(req).then(() => {
-                if (attempt !== streamAttemptId) return;
+            // El Chromecast tarda más en arrancar que el móvil: darle más margen
+            clearTimeout(streamStallTimer);
+            streamStallTimer = setTimeout(() => bad('no arrancó a tiempo'), 25000);
+            let done = false;
+            const ok = () => {
+                if (done || attempt !== streamAttemptId) return;
+                done = true;
                 try { localStorage.setItem(WAS_PLAYING_KEY, currentStationId || ''); } catch (e) {}
                 streamAttemptSucceeded();
                 isPlaying = true; wantPlaying = true;
                 setDockPlaybackState('playing');
                 renderAllLists();
-            }, () => { if (attempt === streamAttemptId) fail(); });
+            };
+            const bad = (why) => {
+                if (done || attempt !== streamAttemptId) return;
+                done = true;
+                lastCastError = why || '';
+                fail();
+            };
+            castSession.loadMedia(req).then(() => {
+                // Que el Chromecast acepte la orden no significa que suene: esperar a que diga "reproduciendo"
+                const media = castSession && castSession.getMediaSession();
+                if (!media) { bad('sin sesión'); return; }
+                const P = chrome.cast.media.PlayerState;
+                const check = () => {
+                    if (media.playerState === P.PLAYING) ok();
+                    else if (media.playerState === P.IDLE && media.idleReason === chrome.cast.media.IdleReason.ERROR) bad('error del Chromecast');
+                };
+                media.addUpdateListener(alive => { if (alive) check(); else if (!done) bad('se cortó'); });
+                check();
+            }, err => bad(err && (err.code || err.description) || 'carga rechazada'));
         }
+        let lastCastError = '';
 
         function castAudio() {
             if (castReady && castContext) {
