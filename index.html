@@ -4421,7 +4421,7 @@
 
         // ---- Orden elegido por el usuario ----
         const MP3_SORT_KEY = 'mi_radio_mp3_sort_v1';
-        const MP3_SORTS = { artist: 'Artista', album: 'Álbum', title: 'Título', dur: 'Duración', genre: 'Estilo', year: 'Año' };
+        const MP3_SORTS = { artist: 'Artista', album: 'Álbum', title: 'Título', track: 'Nº de pista', dur: 'Duración', genre: 'Estilo', year: 'Año' };
         let mp3Sort = { key: 'artist', dir: 1 };
         try { const v = JSON.parse(localStorage.getItem(MP3_SORT_KEY) || 'null'); if (v && MP3_SORTS[v.key]) mp3Sort = { key: v.key, dir: v.dir === -1 ? -1 : 1 }; } catch (e) {}
         function setMp3Sort(key, fromHeader) {
@@ -4442,6 +4442,7 @@
                 artist: (a, b) => d * base(a, b),
                 album: (a, b) => d * (coll.compare(a.album, b.album) || coll.compare(a.albumArtist, b.albumArtist)) || inAlbum(a, b),
                 title: (a, b) => d * coll.compare(a.title, b.title) || base(a, b),
+                track: (a, b) => emptyLast(a.trackNo, b.trackNo) || d * ((a.trackNo || 0) - (b.trackNo || 0)) || base(a, b),
                 dur: (a, b) => emptyLast(a.dur, b.dur) || d * ((a.dur || 0) - (b.dur || 0)) || base(a, b),
                 genre: (a, b) => emptyLast(a.genre, b.genre) || d * coll.compare(a.genre || '', b.genre || '') || base(a, b),
                 year: (a, b) => emptyLast(a.year, b.year) || d * ((parseInt(a.year, 10) || 0) - (parseInt(b.year, 10) || 0)) || base(a, b)
@@ -4698,6 +4699,7 @@
                 if (hdr) document.documentElement.style.setProperty('--hdr-h', hdr.offsetHeight + 'px');
             }
             box.innerHTML = html;
+            applyMp3Cols();
         }
 
         function albumsGridHTML(albums, desk) {
@@ -4749,11 +4751,43 @@
         }
 
         // Vista de escritorio: tabla con columnas ordenables
-        const MP3_COLS = 'grid-template-columns: 2.25rem 2.5rem minmax(0,2.2fr) minmax(0,1.5fr) minmax(0,1.7fr) minmax(0,1fr) 3.5rem 3.75rem 1.75rem;';
+        // Anchos de columna (se pueden arrastrar en la cabecera y se recuerdan)
+        const MP3_COLS_KEY = 'mi_radio_mp3_cols_v1';
+        const MP3_COL_DEFAULT = { track: 44, artist: 210, album: 230, genre: 140, year: 64, dur: 64 };
+        let mp3ColW = { ...MP3_COL_DEFAULT };
+        try { Object.assign(mp3ColW, JSON.parse(localStorage.getItem(MP3_COLS_KEY) || '{}')); } catch (e) {}
+        const mp3ColsCss = () => `${mp3ColW.track}px 2.5rem minmax(140px,1fr) ${mp3ColW.artist}px ${mp3ColW.album}px ${mp3ColW.genre}px ${mp3ColW.year}px ${mp3ColW.dur}px 1.75rem`;
+        const MP3_COLS = 'grid-template-columns: var(--mp3-cols);';
+        function applyMp3Cols() { const b = document.getElementById('mp3-view'); if (b) b.style.setProperty('--mp3-cols', mp3ColsCss()); }
+        let colDrag = null;
+        function startColResize(ev, key) {
+            ev.preventDefault(); ev.stopPropagation();
+            colDrag = { key, x: ev.clientX, w: mp3ColW[key] };
+            document.body.style.cursor = 'col-resize';
+            document.body.style.userSelect = 'none';
+        }
+        window.addEventListener('mousemove', ev => {
+            if (!colDrag) return;
+            mp3ColW[colDrag.key] = Math.max(36, Math.min(600, Math.round(colDrag.w + ev.clientX - colDrag.x)));
+            applyMp3Cols();
+        });
+        window.addEventListener('mouseup', () => {
+            if (!colDrag) return;
+            colDrag = null;
+            document.body.style.cursor = ''; document.body.style.userSelect = '';
+            try { localStorage.setItem(MP3_COLS_KEY, JSON.stringify(mp3ColW)); } catch (e) {}
+        });
+        function resetColWidth(key) {
+            mp3ColW[key] = MP3_COL_DEFAULT[key]; applyMp3Cols();
+            try { localStorage.setItem(MP3_COLS_KEY, JSON.stringify(mp3ColW)); } catch (e) {}
+        }
         function tracksTableHTML(list, shown, curId, total, pending) {
-            const head = (key, label, right) => {
+            const head = (key, label, right, resizable = true) => {
                 const on = mp3Sort.key === key;
-                return `<button onclick="setMp3Sort('${key}', true)" class="flex items-center gap-1 ${right ? 'justify-end' : ''} text-left uppercase tracking-wider hover:text-white ${on ? 'text-white' : ''}">${label}${on ? `<span class="text-cyan-400">${mp3Sort.dir === 1 ? '▲' : '▼'}</span>` : ''}</button>`;
+                return `<div class="relative min-w-0 flex ${right ? 'justify-end' : ''}">
+                    <button onclick="setMp3Sort('${key}', true)" class="flex items-center gap-1 min-w-0 truncate text-left uppercase tracking-wider hover:text-white ${on ? 'text-white' : ''}">${label}${on ? `<span class="text-cyan-400">${mp3Sort.dir === 1 ? '▲' : '▼'}</span>` : ''}</button>
+                    ${resizable ? `<span onmousedown="startColResize(event, '${key}')" ondblclick="resetColWidth('${key}')" title="Arrastra para cambiar el ancho (doble clic: ancho original)" class="absolute -right-2 top-[-4px] bottom-[-4px] w-3 cursor-col-resize flex justify-center group/rs"><span class="w-px h-full bg-slate-700 group-hover/rs:bg-cyan-400"></span></span>` : ''}
+                </div>`;
             };
             return `<!--STICKY-START-->
                 <div class="flex gap-2 mb-3 items-center">
@@ -4769,14 +4803,14 @@
                     <button onclick="tagSelectList(false)" class="px-2.5 py-1 rounded-lg bg-slate-800 text-white font-bold hover:bg-slate-700">Ninguna</button>
                     <span class="w-px h-5 bg-slate-700 mx-1"></span>
                     <button onclick="tagSel.size ? openTagEditor(selectedTracks()) : showToast('Marca primero alguna canción.', 'info')" class="px-2.5 py-1 rounded-lg bg-cyan-500 text-slate-950 font-extrabold">✏️ Editar</button>
-                    <button onclick="openFilenameTool(tagSel.size ? selectedTracks() : [...mp3RenderedList])" class="px-2.5 py-1 rounded-lg bg-slate-800 text-white font-bold hover:bg-slate-700">📄 Desde el nombre del archivo</button>
+                    <button onclick="openFilenameTool(tagSel.size ? selectedTracks() : [...mp3RenderedList])" class="px-2.5 py-1 rounded-lg bg-slate-800 text-white font-bold hover:bg-slate-700">📄 Desde el archivo y la carpeta</button>
                     <button onclick="openOnlineTool(tagSel.size ? selectedTracks() : [...mp3RenderedList])" class="px-2.5 py-1 rounded-lg bg-slate-800 text-white font-bold hover:bg-slate-700">🌐 Buscar en internet</button>
                     <span class="text-[11px] text-slate-400">${tagSel.size ? '' : '(sin selección, las dos últimas usan toda la lista)'}</span>
                     ${!canWriteTags() ? `<span class="w-full text-[11px] text-amber-300/90">Para poder guardar en los archivos, abre tu carpeta con «📁 Elegir carpeta».</span>` : ''}
                 </div>` : ''}
                 <div class="grid gap-3 px-2 pb-2 mb-1 border-b border-slate-800 text-[10px] font-bold text-slate-500" style="${MP3_COLS}">
-                    <span class="text-right">#</span><span></span>
-                    ${head('title', 'Título')}${head('artist', 'Artista')}${head('album', 'Álbum')}${head('genre', 'Estilo')}${head('year', 'Año')}${head('dur', '⏱', true)}<span></span>
+                    ${head('track', 'Nº', true)}<span></span>
+                    ${head('title', 'Título', false, false)}${head('artist', 'Artista')}${head('album', 'Álbum')}${head('genre', 'Estilo')}${head('year', 'Año')}${head('dur', '⏱', true)}<span></span>
                 </div><!--STICKY-END-->
                 <div>` + shown.map((t, i) => `
                     <div role="button" onclick="${tagMode ? `tagToggleRow('${t.id}')` : `playMp3At(${i})`}" class="group w-full grid gap-3 items-center px-2 py-1.5 rounded-lg text-left text-xs cursor-pointer ${tagMode && tagSel.has(t.id) ? 'bg-cyan-500/15' : t.id === curId ? 'bg-slate-800/90' : 'hover:bg-slate-800/50'}" style="${MP3_COLS}">
@@ -5162,6 +5196,7 @@
             if ('album' in ch) setText(['TALB'], 'TALB', ch.album);
             if ('albumArtist' in ch) setText(['TPE2'], 'TPE2', ch.albumArtist);
             if ('track' in ch) setText(['TRCK'], 'TRCK', ch.track ? String(ch.track) : '');
+            if ('disc' in ch) setText(['TPOS'], 'TPOS', ch.disc ? String(ch.disc) : '');
             if ('year' in ch) setText(['TYER', 'TDRC', 'TDAT', 'TIME', 'TRDA'], 'TYER', ch.year);
             if ('genre' in ch) setText(['TCON'], 'TCON', ch.genre);
             if ('picture' in ch) {
@@ -5293,6 +5328,7 @@
             if ('albumArtist' in ch) { t.albumArtist = ch.albumArtist; t.aaTag = !!ch.albumArtist; }
             if (!t.albumArtist || (!t.aaTag && 'artist' in ch)) t.albumArtist = t.aaTag ? t.albumArtist : t.artist;
             if ('track' in ch) t.trackNo = parseInt(ch.track, 10) || 0;
+            if ('disc' in ch) t.discNo = parseInt(ch.disc, 10) || 1;
             if ('year' in ch) t.year = ch.year || '';
             if ('genre' in ch) t.genre = normGenre(ch.genre);
             t.albumKey = (t.albumArtist + '|' + t.album).toLowerCase();
@@ -5384,55 +5420,109 @@
         }
 
         // ---------- Automático: desde el nombre del archivo ----------
-        let fnameRows = [];
-        function parseFileName(path) {
-            let base = String(path).split('/').pop().replace(/\.[^.]+$/, '').replace(/_/g, ' ').replace(/\s+/g, ' ').trim();
-            let track = '';
+        let fnameRows = [], fnameOverwrite = false;
+        const GENERIC_FOLDER = /^(m[úu]sica|music|mp3s?|varios|various|otros|others|descargas|downloads|nuevo|new|canciones|songs|singles?|sueltas?|mix(es)?|compilations?|recopilatorios?)$/i;
+        // Saca artista, título, pista, álbum, año y disco del nombre del archivo y de sus carpetas
+        function parsePathInfo(path) {
+            const segs = String(path).split('/');
+            const fileName = segs.pop();
+            const root = segs.shift() || '';          // carpeta elegida (no aporta datos)
+            const info = { artist: '', title: '', track: '', album: '', year: '', disc: '' };
+            // --- Archivo: "03 - Artista - Título", "03. Título", "Artista - Título"
+            let base = fileName.replace(/\.[^.]+$/, '').replace(/_/g, ' ').replace(/\s+/g, ' ').trim();
             const m = base.match(/^(\d{1,3})\s*[-.)\]]?\s+(.*)$/) || base.match(/^(\d{1,3})\s*[-.]\s*(.*)$/);
-            if (m && m[2]) { track = String(parseInt(m[1], 10)); base = m[2]; }
+            if (m && m[2]) { info.track = String(parseInt(m[1], 10)); base = m[2]; }
             const parts = base.split(/\s+[-–]\s+/);
-            if (parts.length < 2) return null;
-            return { artist: parts[0].trim(), title: parts.slice(1).join(' - ').trim(), track };
+            if (parts.length >= 2) { info.artist = parts[0].trim(); info.title = parts.slice(1).join(' - ').trim(); }
+            else info.title = base;
+            // --- Carpetas: ".../Artista/Álbum (1999)/CD1/archivo"
+            let dirs = segs.slice();
+            let last = dirs[dirs.length - 1] || '';
+            const discM = last.match(/^(?:cd|disc|disco|disk|dvd)\s*[-_.]?\s*(\d{1,2})\b/i);
+            if (discM) { info.disc = String(parseInt(discM[1], 10)); dirs.pop(); last = dirs[dirs.length - 1] || ''; }
+            if (last && !GENERIC_FOLDER.test(last)) {
+                let a = last.replace(/_/g, ' ').replace(/\s+/g, ' ').trim();
+                // "(CD 2)" / "- Disc 2" dentro del nombre del álbum
+                const dm = a.match(/[\s\-\[(]+(?:cd|disc|disco|disk)\s*(\d{1,2})[\])]?\s*$/i);
+                if (dm) { if (!info.disc) info.disc = String(parseInt(dm[1], 10)); a = a.slice(0, dm.index).trim(); }
+                a = a.replace(/[\[(]\s*(?:mp3|flac|320|v0|192|128|256|kbps)[^\])]*[\])]/ig, '').trim();
+                // Año: "(1999)", "[1999]", "1999 - Álbum", "Artista - 1999 - Álbum", "Álbum 1999"
+                const ym = a.match(/[\(\[]\s*((?:19|20)\d{2})\s*[\)\]]/) || a.match(/^((?:19|20)\d{2})\s*[-–.]\s*/) || a.match(/\s[-–]\s*((?:19|20)\d{2})\s*[-–]\s/) || a.match(/\s((?:19|20)\d{2})$/);
+                if (ym) { info.year = ym[1]; a = (a.slice(0, ym.index) + ' - ' + a.slice(ym.index + ym[0].length)).replace(/^\s*-\s*|\s*-\s*$/g, '').replace(/\s*-\s*-\s*/g, ' - ').trim(); }
+                a = a.replace(/(\s*[-–]\s*)+$/, '').replace(/^(\s*[-–]\s*)+/, '').replace(/\s+/g, ' ').trim();
+                const ap = a.split(/\s+[-–]\s+/);
+                if (ap.length >= 2) {
+                    info.album = ap.slice(1).join(' - ').trim();
+                    if (!info.artist) info.artist = ap[0].trim();
+                } else if (a && normTxt(a) !== normTxt(info.artist)) {   // carpeta con el nombre del artista: no es un álbum
+                    info.album = a;
+                    // El artista sale de la carpeta de arriba (si no es la carpeta principal ni una genérica)
+                    const up = dirs[dirs.length - 2];
+                    if (!info.artist && up && !GENERIC_FOLDER.test(up) && dirs.length >= 2) info.artist = up.trim();
+                }
+            }
+            return info;
+        }
+        const isMissing = (t, k) => {
+            if (k === 'artist') return !t.artist || t.artist === 'Artista desconocido';
+            if (k === 'album') { const folder = (dirOf(t.path).split('/').filter(Boolean).pop() || ''); return !t.album || t.album === 'Sin álbum' || t.album === folder; }
+            if (k === 'title') { const b = String(t.path).split('/').pop().replace(/\.[^.]+$/, ''); return !t.title || t.title === b || /^\d{1,3}\s*[-.]/.test(t.title); }
+            if (k === 'track') return !t.trackNo;
+            if (k === 'year') return !t.year;
+            if (k === 'disc') return !t.discNo || t.discNo === 1;
+            return true;
+        };
+        const FNAME_FIELDS = [['artist', 'Artista'], ['title', 'Título'], ['album', 'Álbum'], ['year', 'Año'], ['track', 'Pista'], ['disc', 'Disco']];
+        const curVal = (t, k) => k === 'track' ? (t.trackNo || '') : k === 'disc' ? (t.discNo > 1 ? t.discNo : '') : (t[k] || '');
+        function fnameChanges(r) {
+            const ch = {};
+            FNAME_FIELDS.forEach(([k]) => {
+                const v = r.p[k];
+                if (!v || String(v) === String(curVal(r.t, k))) return;
+                if (!fnameOverwrite && !isMissing(r.t, k)) return;
+                ch[k] = v;
+            });
+            return ch;
         }
         function openFilenameTool(list) {
             if (!isDesktop() || !canPickDir) { showToast('Solo disponible en el PC (Chrome o Edge).', 'info'); return; }
-            fnameRows = list.map(t => {
-                const p = parseFileName(t.path);
-                if (!p) return null;
-                const untagged = t.artist === 'Artista desconocido' || !t.artist;
-                return { t, p, on: untagged };
-            }).filter(Boolean);
-            const panel = document.getElementById('tags-panel');
-            if (!fnameRows.length) { showToast('Ninguno de esos archivos tiene un nombre tipo «Artista - Título».', 'info'); return; }
-            panel.innerHTML = `
-                <div class="flex items-center justify-between mb-2">
-                    <h3 class="text-base font-bold text-white">📄 Artista y título desde el nombre del archivo</h3>
-                    <button onclick="closeModal('modal-tags')" class="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800">✕</button>
-                </div>
-                <p class="text-[11px] text-slate-400 mb-3">Vienen marcadas las que no tienen artista. Revisa y marca o desmarca las que quieras.</p>
-                <div class="max-h-[55vh] overflow-y-auto rounded-xl border border-slate-800">
-                    <table class="w-full text-xs"><thead class="sticky top-0 bg-slate-900 text-slate-500 text-[10px] uppercase"><tr>
-                        <th class="p-2"><input type="checkbox" onchange="fnameRows.forEach(r=>r.on=this.checked); document.querySelectorAll('.fname-cb').forEach(c=>c.checked=this.checked)"></th>
-                        <th class="p-2 text-left">Archivo</th><th class="p-2 text-left">Artista</th><th class="p-2 text-left">Título</th><th class="p-2">Pista</th></tr></thead>
-                    <tbody>${fnameRows.map((r, i) => `<tr class="border-t border-slate-800">
-                        <td class="p-2 text-center"><input type="checkbox" class="fname-cb" ${r.on ? 'checked' : ''} onchange="fnameRows[${i}].on=this.checked"></td>
-                        <td class="p-2 text-slate-500 max-w-[220px] truncate" title="${escapeHTML(r.t.path)}">${escapeHTML(r.t.path.split('/').pop())}</td>
-                        <td class="p-2 text-white">${escapeHTML(r.p.artist)}<div class="text-[10px] text-slate-500">antes: ${escapeHTML(r.t.artist)}</div></td>
-                        <td class="p-2 text-white">${escapeHTML(r.p.title)}<div class="text-[10px] text-slate-500">antes: ${escapeHTML(r.t.title)}</div></td>
-                        <td class="p-2 text-center text-slate-300">${r.p.track || ''}</td></tr>`).join('')}</tbody></table>
-                </div>
-                <div class="mt-4 flex gap-2">
-                    <button onclick="closeModal('modal-tags')" class="flex-1 py-2.5 rounded-xl bg-slate-800 text-slate-300 text-sm font-semibold">Cancelar</button>
-                    <button onclick="saveFilenameTool()" class="flex-1 py-2.5 rounded-xl bg-cyan-500 text-slate-950 text-sm font-extrabold">Guardar las marcadas</button>
-                </div>`;
+            fnameRows = list.map(t => ({ t, p: parsePathInfo(t.path), on: true }));
+            renderFilenameTool(true);
             openModal('modal-tags');
         }
+        function renderFilenameTool(first) {
+            fnameRows.forEach(r => { r.ch = fnameChanges(r); if (first || !Object.keys(r.ch).length) r.on = Object.keys(r.ch).length > 0; });
+            const rows = fnameRows.filter(r => Object.keys(r.ch).length);
+            const cell = (r, k) => {
+                const nv = r.ch[k];
+                const cv = curVal(r.t, k);
+                return nv !== undefined
+                    ? `<span class="text-emerald-300 font-semibold">${escapeHTML(String(nv))}</span>${cv !== '' ? `<div class="text-[10px] text-slate-500 line-through">${escapeHTML(String(cv))}</div>` : ''}`
+                    : `<span class="text-slate-500">${escapeHTML(String(cv))}</span>`;
+            };
+            document.getElementById('tags-panel').innerHTML = `
+                <div class="flex items-center justify-between mb-2">
+                    <h3 class="text-base font-bold text-white">📄 Datos desde el nombre del archivo y la carpeta</h3>
+                    <button onclick="closeModal('modal-tags')" class="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800">✕</button>
+                </div>
+                <p class="text-[11px] text-slate-400 mb-2">Entiende nombres como <b>«03 - Artista - Título.mp3»</b> y carpetas como <b>«Artista/Álbum (1999)/CD1»</b> o <b>«Artista - 1999 - Álbum»</b>. En verde lo que se va a guardar.</p>
+                <label class="flex items-center gap-2 text-xs text-slate-300 mb-3"><input type="checkbox" ${fnameOverwrite ? 'checked' : ''} onchange="fnameOverwrite=this.checked; renderFilenameTool(true)" class="accent-cyan-500"> Cambiar también los datos que ya tienen (si no, solo se rellena lo que falta)</label>
+                ${rows.length ? `<div class="max-h-[55vh] overflow-y-auto rounded-xl border border-slate-800">
+                    <table class="w-full text-xs"><thead class="sticky top-0 bg-slate-900 text-slate-500 text-[10px] uppercase"><tr>
+                        <th class="p-2"><input type="checkbox" checked onchange="fnameRows.forEach(r=>r.on=this.checked && !!Object.keys(r.ch).length); document.querySelectorAll('.fname-cb').forEach(c=>c.checked=this.checked)"></th>
+                        <th class="p-2 text-left">Archivo</th>${FNAME_FIELDS.map(([, l]) => `<th class="p-2 text-left">${l}</th>`).join('')}</tr></thead>
+                    <tbody>${rows.map(r => { const i = fnameRows.indexOf(r); return `<tr class="border-t border-slate-800 align-top">
+                        <td class="p-2 text-center"><input type="checkbox" class="fname-cb" ${r.on ? 'checked' : ''} onchange="fnameRows[${i}].on=this.checked"></td>
+                        <td class="p-2 text-slate-500 max-w-[220px]"><div class="truncate" title="${escapeHTML(r.t.path)}">${escapeHTML(r.t.path.split('/').slice(-3).join(' / '))}</div></td>
+                        ${FNAME_FIELDS.map(([k]) => `<td class="p-2 max-w-[160px]">${cell(r, k)}</td>`).join('')}</tr>`; }).join('')}</tbody></table>
+                </div>` : `<p class="p-4 rounded-xl bg-slate-950 text-xs text-slate-400">No hay nada que rellenar en estas canciones${fnameOverwrite ? '' : ' (ya tienen esos datos; marca la casilla de arriba si quieres cambiarlos igualmente)'}.</p>`}
+                <div class="mt-4 flex gap-2">
+                    <button onclick="closeModal('modal-tags')" class="flex-1 py-2.5 rounded-xl bg-slate-800 text-slate-300 text-sm font-semibold">Cancelar</button>
+                    ${rows.length ? `<button onclick="saveFilenameTool()" class="flex-1 py-2.5 rounded-xl bg-cyan-500 text-slate-950 text-sm font-extrabold">Guardar las marcadas</button>` : ''}
+                </div>`;
+        }
         function saveFilenameTool() {
-            const items = fnameRows.filter(r => r.on).map(r => {
-                const ch = { artist: r.p.artist, title: r.p.title };
-                if (r.p.track && !r.t.trackNo) ch.track = r.p.track;
-                return { t: r.t, ch };
-            });
+            const items = fnameRows.filter(r => r.on && r.ch && Object.keys(r.ch).length).map(r => ({ t: r.t, ch: { ...r.ch } }));
             writeTagsBatch(items);
         }
 

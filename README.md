@@ -2,7 +2,7 @@
 
 **© 2026 eboke81. Todos los derechos reservados.**
 
-Reproductor de radio online para el móvil y el ordenador, con más de 60 emisoras españolas y catalanas, y miles de emisoras locales. Se instala como una app desde el navegador, sin anuncios ni registro.
+Reproductor de radio online para el móvil y el ordenador, con más de 60 emisoras españolas y catalanas, y miles de emisoras locales. También reproduce tus propios MP3. Se instala como una app desde el navegador, sin anuncios ni registro.
 
 👉 **Escúchala aquí:** https://eboke81.github.io/radioandroid/
 
@@ -11,25 +11,26 @@ Reproductor de radio online para el móvil y el ordenador, con más de 60 emisor
 ## 🎧 Emisoras
 
 - **60 emisoras principales**, ordenadas en pestañas:
-  - **Musicales**: Los 40 (y Classic, Dance, Urban), Cadena Dial, Cadena 100, Europa FM, Kiss FM, Rock FM, Radiolé, Loca FM, Melodía FM, Radio 3, RNE Clásica, Gozadera…
+  - **Musicales**: Los 40 (y Classic, Dance, Urban), Cadena Dial, Cadena 100, Europa FM, Kiss FM, Rock FM, Radiolé, Loca FM, Melodía FM, Radio Fórmula 24, Radio 3, RNE Clásica, Gozadera…
   - **Generalistas**: Cadena SER, COPE, Onda Cero, esRadio, Radio Marca, RNE, Radio 5, Radio Exterior, Capital Radio…
-  - **Regionales**: RAC1, RAC105, Catalunya Ràdio, iCat, Flaix FM, Flaixbac, Ràdio 4, Ràdio Sant Joan, Radio Fórmula 24, Canal Sur, Radio Euskadi…
+  - **Regionales**: RAC1, RAC105, Catalunya Ràdio, iCat, Flaix FM, Flaixbac, Ràdio 4, Ràdio Sant Joan, Canal Sur, Radio Euskadi…
 - **Emisoras locales de toda España**, agrupadas por comunidad autónoma (Catalunya, Andalucía, Madrid…). Solo aparecen las que tienen la señal comprobada.
 - **Buscador** que encuentra emisoras de todas las categorías, también las locales.
-- **Añadir tus propias emisoras** con nombre, categoría, dirección del stream (MP3, AAC o M3U8), logo y color.
+- **Añadir tus propias emisoras** con nombre, categoría, dirección del stream (MP3, AAC o M3U8), logo y color. Si pegas la dirección de una lista .pls o .m3u, la app saca la emisión de dentro.
+- **📂 Importar desde archivos .m3u / .m3u8 / .pls** (los de VLC, Winamp…): uno o muchos a la vez, o arrastrándolos a la ventana en el ordenador. Con un solo archivo se abre el formulario para revisarlo antes de guardar. No duplica las que ya tienes.
+- **✏️ Editar tus emisoras**: cambia nombre, dirección, género, color y **portada**, poniendo la dirección de una imagen o eligiendo una foto del móvil o del PC.
 - **Logos de las emisoras**: incrustados en la app para las principales, y descargados automáticamente para el resto.
 
 ## ⭐ Favoritas
 
-- Pestaña **Favoritas**: marca con ★ cualquier emisora, de cualquier categoría.
-- **Ordénalas a tu gusto** con las flechas.
-- **Escuchadas hace poco**: las últimas 10 emisoras que has puesto.
+- La app **se abre siempre en Favoritas**.
+- Marca con ★ cualquier emisora, de cualquier categoría, y **ordénalas a tu gusto** con las flechas.
 - **📡 Ahora en antena**: lo que suena en todas tus favoritas a la vez (canción o programa). Cambias con un toque y se actualiza cada 30 segundos.
 
 ## 🎵 Qué está sonando
 
-- **Canción y carátula del disco** en las emisoras que lo publican: Los 40, Cadena Dial, Radiolé, Rock FM, Radio Fórmula 24 y otras.
-- **Programa que se emite ahora** en las emisoras habladas, según su parrilla: RAC1, Cadena SER, Radio Marca, Radio 3, Catalunya Ràdio, Kiss FM…
+- **Canción y carátula del disco** en las emisoras que lo publican: Los 40, Cadena Dial, Radiolé, Rock FM, Kiss FM, Radio Fórmula 24 y otras.
+- **Programa que se emite ahora** en las emisoras habladas. En RAC1 se lee en directo de su web; en Cadena SER, Catalunya Ràdio y Radio Marca, según su parrilla de esta temporada.
 - **🕘 Historial**: las últimas 150 canciones que han sonado, con la hora y la emisora.
 - **❤️ Mis canciones**: guarda las que te gustan y copia o comparte la lista entera.
 - **🎤 Letra, Spotify y YouTube**: cada canción tiene botones para abrir su letra en Musixmatch o buscarla en Spotify y YouTube.
@@ -40,7 +41,7 @@ Reproductor de radio online para el móvil y el ordenador, con más de 60 emisor
 - **Emisoras en cuadrícula** con los logos grandes y botón de play al pasar el ratón.
 - **Panel "Sonando ahora"** con la carátula grande, la canción, los botones de Me gusta, Letra, Spotify y YouTube, y lo último que ha sonado.
 - **Barra de reproducción** abajo a lo ancho, como en Spotify.
-- En el móvil se mantiene la vista compacta de siempre.
+- En el móvil se mantiene la vista compacta.
 
 ## ▶️ Reproducción
 
@@ -50,63 +51,68 @@ Reproductor de radio online para el móvil y el ordenador, con más de 60 emisor
 - **Sigue sonando con la pantalla apagada** y aunque cambies de app.
 - **Reconexión automática**: si la señal se corta (túnel, cambio de wifi a datos…), reintenta sola hasta 8 veces. Al volver la conexión, reconecta en el acto.
 - **Direcciones de reserva**: si el stream de una emisora falla, prueba otras automáticamente y se queda con la que funciona.
-- **Reanudar al abrir**: si se cerró mientras sonaba, al volver sigue con la misma emisora.
+- **Reanudar al abrir**: vuelve a lo último que escuchabas, sea una emisora o un MP3 (en el segundo exacto donde lo dejaste).
 - **⏱ Temporizador de apagado**: 15, 30, 45 o 60 minutos.
 
-## 📲 Pasar a otro dispositivo
+## 🎧 Mis MP3
 
-- Genera un QR y un enlace con tus favoritas, emisoras añadidas, ecualizador, modo fútbol y canciones que te gustan.
-- Ábrelo en el otro móvil o en el PC y se carga todo, sin cuentas ni servidores (los datos van dentro del enlace).
+- Reproduce tu propia música: elige canciones sueltas o una carpeta entera (botón **🎧 Mis MP3** junto al buscador en el móvil, o en el menú lateral en el PC). Los archivos no se suben a ningún sitio.
+- **Lee las etiquetas** (título, artista, álbum, pista, año, estilo y carátula) y agrupa los recopilatorios como un solo álbum de "Varios artistas".
+- **Vistas** por Canciones, Artistas, Álbumes, Estilos y Años.
+- **Ordenar** por artista, álbum, título, nº de pista, duración, estilo o año. En el PC, en una **tabla con columnas**: pulsa en el nombre de una columna para ordenar, arrastra su borde para cambiar el ancho (se recuerda), y la cabecera se queda fija al bajar.
+- **Biblioteca guardada**: al volver a abrir la app aparece al momento, y al reabrir la carpeta solo se leen las canciones nuevas.
+- **Barra de progreso** para avanzar o retroceder, aleatorio y lista de reproducción.
+- **🎚️ Ecualizador** de 10 bandas con preajustes (solo para tus MP3).
+
+## 🏷️ Editor de etiquetas (PC, Chrome o Edge)
+
+- Edita título, artista, álbum, artista del álbum, pista, año, estilo y carátula de **una canción, de muchas a la vez o de un álbum entero**.
+- **Desde el archivo y la carpeta**: completa artista, título y pista a partir de nombres tipo «03 - Artista - Título.mp3», y álbum, año y número de disco a partir de carpetas como «Artista/Álbum (1999)/CD1» o «Artista - 1999 - Álbum». Por defecto solo rellena lo que falta.
+- **Buscar en internet**: año, estilo y carátula desde Apple Music y MusicBrainz, con una tabla para revisar lo encontrado antes de guardar.
+- Escribe directamente en los MP3 (ID3v2.3), conservando el resto de etiquetas, y pide confirmación antes de modificar nada.
 
 ## ⚽ Modo fútbol
 
 - Retrasa la radio (0–120 s) para que los goles se canten a la vez que se ven en la tele.
 - Botones −5, −1, +1, +5, +10 y "Volver al directo". El retraso se guarda para cada emisora y se vuelve a aplicar solo al reconectar o cambiar de emisora.
 
-## 🎧 Mis MP3: ordenar y agrupar
-
-- Ordena las canciones por artista, álbum, título, duración, estilo o año (ascendente o descendente).
-- Vistas por Artistas, Álbumes, Estilos y Años. La duración se calcula sola y se guarda con la biblioteca.
-
-## 🏷️ Editor de etiquetas (PC, Chrome o Edge)
-
-- Edita título, artista, álbum, artista del álbum, pista, año, estilo y carátula de una canción o de muchas a la vez (o de un álbum entero).
-- Completa artista y título desde nombres de archivo tipo «Artista - Título.mp3».
-- Busca año, estilo y carátula en Apple Music y MusicBrainz, con revisión antes de guardar.
-- Escribe directamente en los MP3 (ID3v2.3), conservando el resto de etiquetas.
-
 ## 🚗 Modo coche
 
 - Pantalla completa con el logo grande, el nombre de la emisora, la canción y **tres botones enormes**: anterior, play/pausa y siguiente.
 - **Mantiene la pantalla encendida** mientras está abierto.
 
-## 📲 Compartir y conectar
+## 📺 Compartir y conectar
 
 - **Compartir emisora** por WhatsApp, Telegram, etc. Quien abre el enlace entra en la app con esa emisora ya puesta.
-- **Enviar a un altavoz o Chromecast** de casa (en Chrome para Android).
+- **Enviar a Chromecast** o a teles con Chromecast integrado: la radio suena en la tele, con el nombre y el logo de la emisora, y se controla desde el móvil. En iPhone, el mismo botón abre AirPlay.
 
-## 💾 Copia de seguridad
+## 📲 Pasar a otro dispositivo y copia de seguridad
 
-- **Guardar copia**: un archivo con tus favoritas, su orden, tus emisoras añadidas, el historial y Mis canciones.
+- **📲 Pasar a otro dispositivo**: genera un QR y un enlace con tus favoritas, emisoras añadidas, ecualizador, modo fútbol y canciones que te gustan. Ábrelo en el otro móvil o en el PC y se carga todo, combinándolo con lo que ya hay. Sin cuentas ni servidores: los datos van dentro del enlace.
+- **💾 Guardar copia**: un archivo con todo lo anterior más el historial y las portadas elegidas desde el dispositivo.
 - **Cargar copia**: recupéralo todo en otro móvil o navegador.
 - **Restaurar lista original** para empezar de cero.
 
 ## 📱 Instalación
 
 - **Android**: abre la web en Chrome y pulsa **⋮ → Instalar aplicación**.
+- **iPhone**: abre la web en Safari, pulsa **Compartir → Añadir a pantalla de inicio**.
 - **Ordenador**: en Chrome o Edge, pulsa el icono de instalar de la barra de direcciones.
 - Abre en su propia ventana y sigue sonando aunque cierres el navegador.
-- **Se actualiza sola** al abrirla. Tus favoritas y tu historial se conservan.
+- **Se actualiza sola** al abrirla. Tus favoritas, tu historial y tu biblioteca se conservan.
 
 ---
 
 ## ⚠️ Limitaciones
 
-- Algunas emisoras no publican qué canción suena (Kiss FM, RAC105, Europa FM…). En esas se muestra el programa o la descripción.
+- Algunas emisoras no publican qué canción suena (RAC105, Europa FM…). En esas se muestra el programa o "En directo". En Kiss FM la canción aparece a partir del siguiente cambio de canción.
 - Las letras no se muestran dentro de la app: el botón 🎤 las abre en Musixmatch.
-- Las emisoras en formato HLS no se pueden enviar a un Chromecast.
+- En el Chromecast se ve la emisora, pero no la canción que suena. Los MP3 del dispositivo no se pueden enviar.
+- El modo fútbol solo puede retrasar la radio, no adelantarla, y no funciona al enviar al Chromecast.
+- En el móvil hay que volver a elegir la carpeta de música al abrir la app para poder reproducir (la biblioteca sí se ve al momento).
+- El editor de etiquetas solo funciona en el PC (Chrome o Edge) y solo con archivos MP3.
 - Si se cierra la propia app desde la lista de apps recientes, la radio se para. Al volver a abrirla, reanuda.
-- Tus datos (favoritas, historial, canciones) se guardan solo en tu dispositivo. Usa la copia de seguridad para pasarlos a otro.
+- Tus datos se guardan solo en tu dispositivo. Para tenerlos en otro, usa "Pasar a otro dispositivo" o la copia de seguridad.
 
 ---
 
