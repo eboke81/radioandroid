@@ -520,6 +520,11 @@
         </div>
     </div>
 
+    <!-- MODAL: EDITOR DE ETIQUETAS (PC) -->
+    <div id="modal-tags" class="hidden fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
+        <div id="tags-panel" class="bg-slate-900 border border-slate-800 w-full max-w-3xl rounded-2xl p-5 shadow-2xl max-h-[92vh] overflow-y-auto"></div>
+    </div>
+
     <!-- MODAL: PASAR A OTRO DISPOSITIVO -->
     <div id="modal-sync" class="hidden fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-end sm:items-center justify-center p-4" onclick="if (event.target === this) closeModal('modal-sync')">
         <div class="bg-slate-900 border border-slate-800 w-full max-w-md rounded-2xl p-4 shadow-2xl max-h-[90vh] overflow-y-auto">
@@ -4649,7 +4654,8 @@
                         <div class="w-28 h-28 sm:w-40 sm:h-40 rounded-xl overflow-hidden shadow-2xl shrink-0">${coverHTML(first && first.coverUrl)}</div>
                         <div class="min-w-0"><p class="text-[11px] font-bold uppercase text-slate-400">Álbum</p>
                         <h3 class="text-xl sm:text-3xl font-black text-white leading-tight">${escapeHTML(first ? first.album : '')}</h3>
-                        <p class="text-sm text-slate-300 mt-1">${escapeHTML(first ? first.albumArtist : '')}${first && first.year ? ' · ' + first.year : ''}${first && first.genre ? ' · ' + escapeHTML(first.genre) : ''}</p></div>
+                        <p class="text-sm text-slate-300 mt-1">${escapeHTML(first ? first.albumArtist : '')}${first && first.year ? ' · ' + first.year : ''}${first && first.genre ? ' · ' + escapeHTML(first.genre) : ''}</p>
+                        ${desk && canPickDir ? `<div class="mt-2 flex gap-2"><button onclick="editAlbumTags(${JSON.stringify(mp3Filter.value).replace(/"/g, '&quot;')})" class="px-3 py-1.5 rounded-full bg-slate-800 text-xs font-bold text-white hover:bg-slate-700">✏️ Editar álbum</button><button onclick="openOnlineTool(mp3Tracks.filter(t => t.albumKey === ${JSON.stringify(mp3Filter.value).replace(/"/g, '&quot;')}))" class="px-3 py-1.5 rounded-full bg-slate-800 text-xs font-bold text-white hover:bg-slate-700">🌐 Buscar año, estilo y carátula</button></div>` : ''}</div>
                     </div>`;
                 } else if (mp3Filter.type === 'genre' || mp3Filter.type === 'year') {
                     html += `<p class="text-[11px] font-bold uppercase text-slate-400">${mp3Filter.type === 'genre' ? 'Estilo' : 'Año'}</p><h3 class="text-xl sm:text-3xl font-black text-white mb-4">${escapeHTML(mp3Filter.label)}</h3>`;
@@ -4734,7 +4740,7 @@
         }
 
         // Vista de escritorio: tabla con columnas ordenables
-        const MP3_COLS = 'grid-template-columns: 2.25rem 2.5rem minmax(0,2.2fr) minmax(0,1.5fr) minmax(0,1.7fr) minmax(0,1fr) 3.5rem 3.75rem;';
+        const MP3_COLS = 'grid-template-columns: 2.25rem 2.5rem minmax(0,2.2fr) minmax(0,1.5fr) minmax(0,1.7fr) minmax(0,1fr) 3.5rem 3.75rem 1.75rem;';
         function tracksTableHTML(list, shown, curId, total, pending) {
             const head = (key, label, right) => {
                 const on = mp3Sort.key === key;
@@ -4744,16 +4750,28 @@
                 <div class="flex gap-2 mb-3 items-center">
                     <button onclick="playMp3List(false)" class="px-4 py-2 rounded-full bg-emerald-500 text-black text-xs font-extrabold hover:scale-[1.03]">▶ Reproducir</button>
                     <button onclick="playMp3List(true)" class="px-4 py-2 rounded-full bg-slate-800 text-white text-xs font-bold hover:bg-slate-700">🔀 Aleatorio</button>
+                    <button onclick="toggleTagMode()" class="px-4 py-2 rounded-full text-xs font-bold ${tagMode ? 'bg-cyan-500 text-slate-950' : 'bg-slate-800 text-white hover:bg-slate-700'}">✏️ Editar etiquetas</button>
                     ${mp3Sort.key === 'dur' && pending ? `<span class="text-[11px] text-amber-300/90">calculando duraciones…</span>` : ''}
                     <span class="ml-auto text-[11px] text-slate-500">${list.length} ${list.length === 1 ? 'canción' : 'canciones'}${total ? ' · ' + fmtDur(total) : ''} · pulsa en una columna para ordenar</span>
                 </div>
+                ${tagMode ? `<div class="flex flex-wrap items-center gap-2 mb-3 p-2.5 rounded-xl bg-cyan-500/10 border border-cyan-500/30 text-xs">
+                    <b class="text-cyan-200 mr-1">${tagSel.size} seleccionada(s)</b>
+                    <button onclick="tagSelectList(true)" class="px-2.5 py-1 rounded-lg bg-slate-800 text-white font-bold hover:bg-slate-700">Seleccionar toda la lista</button>
+                    <button onclick="tagSelectList(false)" class="px-2.5 py-1 rounded-lg bg-slate-800 text-white font-bold hover:bg-slate-700">Ninguna</button>
+                    <span class="w-px h-5 bg-slate-700 mx-1"></span>
+                    <button onclick="tagSel.size ? openTagEditor(selectedTracks()) : showToast('Marca primero alguna canción.', 'info')" class="px-2.5 py-1 rounded-lg bg-cyan-500 text-slate-950 font-extrabold">✏️ Editar</button>
+                    <button onclick="openFilenameTool(tagSel.size ? selectedTracks() : [...mp3RenderedList])" class="px-2.5 py-1 rounded-lg bg-slate-800 text-white font-bold hover:bg-slate-700">📄 Desde el nombre del archivo</button>
+                    <button onclick="openOnlineTool(tagSel.size ? selectedTracks() : [...mp3RenderedList])" class="px-2.5 py-1 rounded-lg bg-slate-800 text-white font-bold hover:bg-slate-700">🌐 Buscar en internet</button>
+                    <span class="text-[11px] text-slate-400">${tagSel.size ? '' : '(sin selección, las dos últimas usan toda la lista)'}</span>
+                    ${!canWriteTags() ? `<span class="w-full text-[11px] text-amber-300/90">Para poder guardar en los archivos, abre tu carpeta con «📁 Elegir carpeta».</span>` : ''}
+                </div>` : ''}
                 <div class="grid gap-3 px-2 pb-2 mb-1 border-b border-slate-800 text-[10px] font-bold text-slate-500" style="${MP3_COLS}">
                     <span class="text-right">#</span><span></span>
-                    ${head('title', 'Título')}${head('artist', 'Artista')}${head('album', 'Álbum')}${head('genre', 'Estilo')}${head('year', 'Año')}${head('dur', '⏱', true)}
+                    ${head('title', 'Título')}${head('artist', 'Artista')}${head('album', 'Álbum')}${head('genre', 'Estilo')}${head('year', 'Año')}${head('dur', '⏱', true)}<span></span>
                 </div>
                 <div>` + shown.map((t, i) => `
-                    <button onclick="playMp3At(${i})" class="w-full grid gap-3 items-center px-2 py-1.5 rounded-lg text-left text-xs ${t.id === curId ? 'bg-slate-800/90' : 'hover:bg-slate-800/50'}" style="${MP3_COLS}">
-                        <span class="text-right tabular-nums ${t.id === curId ? 'text-emerald-400' : 'text-slate-500'}">${t.id === curId ? '♫' : (t.trackNo || '')}</span>
+                    <div role="button" onclick="${tagMode ? `tagToggleRow('${t.id}')` : `playMp3At(${i})`}" class="group w-full grid gap-3 items-center px-2 py-1.5 rounded-lg text-left text-xs cursor-pointer ${tagMode && tagSel.has(t.id) ? 'bg-cyan-500/15' : t.id === curId ? 'bg-slate-800/90' : 'hover:bg-slate-800/50'}" style="${MP3_COLS}">
+                        ${tagMode ? `<span class="text-right"><input type="checkbox" ${tagSel.has(t.id) ? 'checked' : ''} class="accent-cyan-500 pointer-events-none"></span>` : `<span class="text-right tabular-nums ${t.id === curId ? 'text-emerald-400' : 'text-slate-500'}">${t.id === curId ? '♫' : (t.trackNo || '')}</span>`}
                         <div class="w-9 h-9 rounded overflow-hidden">${coverHTML(t.coverUrl)}</div>
                         <span class="truncate text-sm font-semibold ${t.id === curId ? 'text-emerald-400' : 'text-white'}">${escapeHTML(t.title)}</span>
                         <span class="truncate text-slate-300">${escapeHTML(t.artist)}</span>
@@ -4761,7 +4779,8 @@
                         <span class="truncate text-slate-400">${escapeHTML(t.genre || '')}</span>
                         <span class="tabular-nums text-slate-400">${escapeHTML(t.year || '')}</span>
                         <span class="text-right tabular-nums text-slate-500">${fmtDur(t.dur)}</span>
-                    </button>`).join('') + `</div>` +
+                        <span onclick="event.stopPropagation(); editOneTrack('${t.id}')" title="Editar etiquetas" class="opacity-0 group-hover:opacity-100 text-slate-400 hover:text-cyan-300 text-center">✏️</span>
+                    </div>`).join('') + `</div>` +
                 (list.length > 2000 ? `<p class="text-xs text-slate-500 p-3 text-center">Se muestran las primeras 2000. Usa el buscador para encontrar el resto.</p>` : '');
         }
 
@@ -5034,6 +5053,544 @@
         // =========================================================================
         // 8. UTILIDADES
         // =========================================================================
+        // =========================================================================
+        // 24. EDITOR DE ETIQUETAS (solo PC: Chrome / Edge con la carpeta abierta)
+        // =========================================================================
+        let tagMode = false;              // selección de canciones en la tabla
+        const tagSel = new Set();         // ids seleccionados
+        const canWriteTags = () => canPickDir && !!savedDirHandle;
+
+        function toggleTagMode(on) {
+            tagMode = on === undefined ? !tagMode : !!on;
+            if (!tagMode) tagSel.clear();
+            renderAllLists();
+        }
+        function tagToggleRow(id) {
+            if (tagSel.has(id)) tagSel.delete(id); else tagSel.add(id);
+            renderAllLists();
+        }
+        function tagSelectList(all) {
+            if (all) mp3RenderedList.forEach(t => tagSel.add(t.id)); else tagSel.clear();
+            renderAllLists();
+        }
+        const selectedTracks = () => mp3Tracks.filter(t => tagSel.has(t.id));
+        function editAlbumTags(key) {
+            const list = mp3Tracks.filter(t => t.albumKey === key);
+            if (list.length) openTagEditor(list);
+        }
+        function editOneTrack(id) {
+            const t = mp3Tracks.find(x => x.id === id);
+            if (t) openTagEditor([t]);
+        }
+
+        // ---------- Escritura ID3v2.3 ----------
+        const u32r = (b, o) => ((b[o] << 24) | (b[o + 1] << 16) | (b[o + 2] << 8) | b[o + 3]) >>> 0;
+        const u32w = (b, o, v) => { b[o] = (v >>> 24) & 255; b[o + 1] = (v >>> 16) & 255; b[o + 2] = (v >>> 8) & 255; b[o + 3] = v & 255; };
+        const ascii = str => Uint8Array.from(str, c => c.charCodeAt(0) & 255);
+        function encTextFrame(val) {
+            // Codificación 1 = UTF-16 con BOM (la que mejor leen todos los reproductores)
+            const s = String(val);
+            const out = new Uint8Array(3 + s.length * 2);
+            out[0] = 1; out[1] = 0xFF; out[2] = 0xFE;
+            for (let i = 0; i < s.length; i++) { const c = s.charCodeAt(i); out[3 + i * 2] = c & 255; out[4 + i * 2] = c >> 8; }
+            return out;
+        }
+        function apicFrame(pic) {
+            const mime = ascii(pic.mime || 'image/jpeg');
+            const out = new Uint8Array(1 + mime.length + 1 + 1 + 1 + pic.data.length);
+            let p = 0;
+            out[p++] = 0;                 // descripción en latin1
+            out.set(mime, p); p += mime.length; out[p++] = 0;
+            out[p++] = 3;                 // portada (front cover)
+            out[p++] = 0;                 // descripción vacía
+            out.set(pic.data, p);
+            return out;
+        }
+        function latin1Field(dst, start, len, val) {
+            for (let i = 0; i < len; i++) dst[start + i] = 0;
+            const s = String(val || '');
+            for (let i = 0; i < Math.min(len, s.length); i++) { const c = s.charCodeAt(i); dst[start + i] = c < 256 ? c : 63; }
+        }
+        async function writeMp3Tags(fileHandle, ch) {
+            const file = await fileHandle.getFile();
+            const head = new Uint8Array(await file.slice(0, 10).arrayBuffer());
+            let audioStart = 0;
+            let frames = [];
+            if (head[0] === 0x49 && head[1] === 0x44 && head[2] === 0x33) {
+                const ver = head[3], flags = head[5], size = id3Syncsafe(head, 6);
+                audioStart = 10 + size + ((flags & 0x10) ? 10 : 0);
+                if (ver === 3 || ver === 4) {
+                    let buf = new Uint8Array(await file.slice(10, 10 + size).arrayBuffer());
+                    if ((flags & 0x80) && ver < 4) buf = id3Unsync(buf);
+                    let pos = 0;
+                    if (flags & 0x40) pos = ver >= 4 ? id3Syncsafe(buf, 0) : 4 + u32r(buf, 0);
+                    while (pos + 10 <= buf.length) {
+                        const id = String.fromCharCode(...buf.subarray(pos, pos + 4));
+                        if (!/^[A-Z0-9]{4}$/.test(id)) break;
+                        const fsize = ver >= 4 ? id3Syncsafe(buf, pos + 4) : u32r(buf, pos + 4);
+                        const fflags = buf[pos + 9];
+                        let data = buf.slice(pos + 10, pos + 10 + fsize);
+                        pos += 10 + fsize;
+                        if (!fsize || data.length < fsize) break;
+                        if (ver === 3 && (fflags & 0xC0)) continue;           // comprimido / cifrado: se descarta
+                        if (ver === 4) {
+                            if (fflags & 0x0C) continue;
+                            if (fflags & 0x01) data = data.subarray(4);
+                            if (fflags & 0x02) data = id3Unsync(data);
+                        }
+                        // Texto en UTF-8 (solo existe en v2.4): pasarlo a UTF-16 para v2.3
+                        if (id[0] === 'T' && id !== 'TXXX' && data[0] === 3) data = encTextFrame(new TextDecoder('utf-8').decode(data.subarray(1)).replace(/\u0000+$/, ''));
+                        frames.push({ id, data });
+                    }
+                }
+            }
+            const setText = (ids, newId, val) => {
+                frames = frames.filter(f => !ids.includes(f.id));
+                if (val !== '' && val != null) frames.push({ id: newId, data: encTextFrame(val) });
+            };
+            if ('title' in ch) setText(['TIT2'], 'TIT2', ch.title);
+            if ('artist' in ch) setText(['TPE1'], 'TPE1', ch.artist);
+            if ('album' in ch) setText(['TALB'], 'TALB', ch.album);
+            if ('albumArtist' in ch) setText(['TPE2'], 'TPE2', ch.albumArtist);
+            if ('track' in ch) setText(['TRCK'], 'TRCK', ch.track ? String(ch.track) : '');
+            if ('year' in ch) setText(['TYER', 'TDRC', 'TDAT', 'TIME', 'TRDA'], 'TYER', ch.year);
+            if ('genre' in ch) setText(['TCON'], 'TCON', ch.genre);
+            if ('picture' in ch) {
+                frames = frames.filter(f => f.id !== 'APIC');
+                if (ch.picture) frames.unshift({ id: 'APIC', data: apicFrame(ch.picture) });
+            }
+            const padding = 2048;
+            let total = padding;
+            const parts = [];
+            frames.forEach(f => {
+                const h = new Uint8Array(10);
+                h.set(ascii(f.id), 0); u32w(h, 4, f.data.length);
+                parts.push(h, f.data);
+                total += 10 + f.data.length;
+            });
+            const header = new Uint8Array(10);
+            header.set([0x49, 0x44, 0x33, 3, 0, 0]);
+            header[6] = (total >> 21) & 0x7f; header[7] = (total >> 14) & 0x7f; header[8] = (total >> 7) & 0x7f; header[9] = total & 0x7f;
+            // ID3v1 al final: actualizarlo para que no contradiga lo nuevo
+            let audioEnd = file.size, v1 = null;
+            if (file.size >= 128) {
+                const tail = new Uint8Array(await file.slice(file.size - 128).arrayBuffer());
+                if (tail[0] === 0x54 && tail[1] === 0x41 && tail[2] === 0x47) {
+                    audioEnd -= 128;
+                    v1 = tail.slice();
+                    if ('title' in ch) latin1Field(v1, 3, 30, ch.title);
+                    if ('artist' in ch) latin1Field(v1, 33, 30, ch.artist);
+                    if ('album' in ch) latin1Field(v1, 63, 30, ch.album);
+                    if ('year' in ch) latin1Field(v1, 93, 4, ch.year);
+                }
+            }
+            if (audioStart >= audioEnd) throw new Error('archivo raro');
+            const blob = new Blob([header, ...parts, new Uint8Array(padding), file.slice(audioStart, audioEnd), ...(v1 ? [v1] : [])], { type: 'audio/mpeg' });
+            const w = await fileHandle.createWritable();
+            await w.write(blob);
+            await w.close();
+            return await fileHandle.getFile();
+        }
+        async function trackFileHandle(t) {
+            const segs = String(t.path).split('/');
+            if (!savedDirHandle || segs[0] !== savedDirHandle.name) throw new Error('fuera de la carpeta');
+            let d = savedDirHandle;
+            for (const s of segs.slice(1, -1)) d = await d.getDirectoryHandle(s);
+            return d.getFileHandle(segs[segs.length - 1]);
+        }
+        async function ensureWritePermission() {
+            try {
+                if ((await savedDirHandle.queryPermission({ mode: 'readwrite' })) === 'granted') return true;
+                return (await savedDirHandle.requestPermission({ mode: 'readwrite' })) === 'granted';
+            } catch (e) { return false; }
+        }
+        // Reducir una imagen a JPEG de 600 px como máximo (para meterla en el MP3)
+        function imageToJpeg(blob, max = 600) {
+            return new Promise((resolve, reject) => {
+                const img = new Image();
+                const url = URL.createObjectURL(blob);
+                img.onload = () => {
+                    const sc = Math.min(1, max / Math.max(img.width, img.height));
+                    const c = document.createElement('canvas');
+                    c.width = Math.round(img.width * sc); c.height = Math.round(img.height * sc);
+                    c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+                    URL.revokeObjectURL(url);
+                    c.toBlob(b => b ? b.arrayBuffer().then(ab => resolve({ data: new Uint8Array(ab), mime: 'image/jpeg', blob: b })) : reject(new Error('imagen')), 'image/jpeg', 0.9);
+                };
+                img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('imagen')); };
+                img.src = url;
+            });
+        }
+        async function fetchImageBlob(url) {
+            const tries = [url, `https://corsproxy.io/?url=${encodeURIComponent(url)}`];
+            for (const u of tries) {
+                try { const r = await fetch(u); if (r.ok) { const b = await r.blob(); if (b.size > 100 && /^image\//.test(b.type || 'image/')) return b; } } catch (e) {}
+            }
+            return null;
+        }
+
+        // Escribe una lista de cambios [{ t, ch }] en los archivos, con barra de progreso
+        async function writeTagsBatch(items) {
+            if (!canWriteTags()) {
+                showToast('Para guardar en los archivos, abre tu carpeta con «📁 Elegir carpeta» en Chrome o Edge del PC.', 'error');
+                return false;
+            }
+            if (!(await ensureWritePermission())) { showToast('No hay permiso para modificar la carpeta.', 'error'); return false; }
+            items = items.filter(x => x && Object.keys(x.ch).length);
+            if (!items.length) { showToast('No hay cambios que guardar.', 'info'); return false; }
+            const notMp3 = items.filter(x => !/\.mp3$/i.test(x.t.path)).length;
+            if (!confirm(`Se van a modificar ${items.length - notMp3} archivo(s) MP3 de tu carpeta.${notMp3 ? `\n(${notMp3} no son MP3 y se saltarán.)` : ''}\n\nConsejo: si es la primera vez, haz antes una copia de tu carpeta de música.\n\n¿Continuar?`)) return false;
+            const panel = document.getElementById('tags-panel');
+            const fails = [];
+            let ok = 0;
+            for (let i = 0; i < items.length; i++) {
+                const { t, ch } = items[i];
+                panel.innerHTML = `<h3 class="text-base font-bold text-white mb-3">Guardando etiquetas…</h3>
+                    <p class="text-xs text-slate-400 truncate">${escapeHTML(t.title)} — ${escapeHTML(t.artist)}</p>
+                    <div class="mt-3 h-1.5 rounded-full bg-slate-800 overflow-hidden"><div class="h-full bg-cyan-400" style="width:${Math.round(100 * i / items.length)}%"></div></div>
+                    <p class="mt-2 text-[11px] text-slate-500">${i} / ${items.length}</p>`;
+                openModal('modal-tags');
+                if (!/\.mp3$/i.test(t.path)) { fails.push(`${t.title}: no es MP3`); continue; }
+                try {
+                    if (ch.picture && ch.picture.url && !ch.picture.data) {
+                        // Descargar la carátula una sola vez; si falla, se guarda lo demás sin carátula
+                        if (!ch.picture.failed) {
+                            const b = await fetchImageBlob(ch.picture.url);
+                            try { if (b) Object.assign(ch.picture, await imageToJpeg(b)); } catch (e) {}
+                            if (!ch.picture.data) ch.picture.failed = true;
+                        }
+                        if (ch.picture.failed) { delete ch.picture; fails.push(`${t.title}: no se pudo descargar la carátula (el resto sí se guarda)`); }
+                    }
+                    const fh = await trackFileHandle(t);
+                    const nf = await writeMp3Tags(fh, ch);
+                    applyTrackChanges(t, ch, nf);
+                    ok++;
+                } catch (e) { fails.push(`${t.title}: ${e && e.message || e}`); }
+            }
+            mp3Tracks.forEach(t => { t.coverUrl = albumCovers[t.albumKey] || null; });
+            saveLibrary();
+            tagSel.clear();
+            renderAllLists();
+            document.getElementById('tags-panel').innerHTML = `<h3 class="text-base font-bold text-white mb-2">${fails.length ? '⚠️' : '✓'} ${ok} archivo(s) guardado(s)</h3>
+                ${fails.length ? `<p class="text-xs text-rose-300 mb-1">No se pudieron guardar ${fails.length}:</p><div class="max-h-48 overflow-y-auto text-[11px] text-slate-400 space-y-0.5">${fails.slice(0, 200).map(f => `<p>${escapeHTML(f)}</p>`).join('')}</div>` : ''}
+                <button onclick="closeModal('modal-tags')" class="mt-4 w-full py-2.5 rounded-xl bg-cyan-500 text-slate-950 text-sm font-extrabold">Cerrar</button>`;
+            return true;
+        }
+        function applyTrackChanges(t, ch, newFile) {
+            const oldKey = t.albumKey;
+            if ('title' in ch) t.title = ch.title || t.title;
+            if ('artist' in ch) t.artist = ch.artist || 'Artista desconocido';
+            if ('album' in ch) t.album = ch.album || 'Sin álbum';
+            if ('albumArtist' in ch) { t.albumArtist = ch.albumArtist; t.aaTag = !!ch.albumArtist; }
+            if (!t.albumArtist || (!t.aaTag && 'artist' in ch)) t.albumArtist = t.aaTag ? t.albumArtist : t.artist;
+            if ('track' in ch) t.trackNo = parseInt(ch.track, 10) || 0;
+            if ('year' in ch) t.year = ch.year || '';
+            if ('genre' in ch) t.genre = normGenre(ch.genre);
+            t.albumKey = (t.albumArtist + '|' + t.album).toLowerCase();
+            if (newFile) { t.file = newFile; t.size = newFile.size; t.lm = newFile.lastModified; }
+            // Carátula del álbum en la app
+            if (ch.picture && ch.picture.data) {
+                const b = ch.picture.blob || new Blob([ch.picture.data], { type: ch.picture.mime });
+                if (albumCovers[t.albumKey]) { try { URL.revokeObjectURL(albumCovers[t.albumKey]); } catch (e) {} }
+                albumCoverBlobs[t.albumKey] = b; albumCovers[t.albumKey] = URL.createObjectURL(b); coverSrc[t.albumKey] = 'tag';
+            } else if ('picture' in ch && !ch.picture) {
+                if (!mp3Tracks.some(x => x !== t && x.albumKey === t.albumKey)) { delete albumCovers[t.albumKey]; delete albumCoverBlobs[t.albumKey]; coverSrc[t.albumKey] = 'none'; }
+            } else if (oldKey !== t.albumKey && !albumCovers[t.albumKey] && albumCoverBlobs[oldKey]) {
+                albumCoverBlobs[t.albumKey] = albumCoverBlobs[oldKey];
+                albumCovers[t.albumKey] = URL.createObjectURL(albumCoverBlobs[oldKey]);
+                coverSrc[t.albumKey] = coverSrc[oldKey] || 'tag';
+            }
+        }
+
+        // ---------- Formulario: una o varias canciones ----------
+        let tagEditList = [], tagEditPic;   // tagEditPic: undefined = sin cambios, null = quitar, {data,mime,blob}
+        const TAG_FIELDS = [
+            ['title', 'Título', true], ['artist', 'Artista'], ['album', 'Álbum'], ['albumArtist', 'Artista del álbum'],
+            ['track', 'Nº de pista', true], ['year', 'Año'], ['genre', 'Estilo']
+        ];
+        const trackFieldValue = (t, k) => k === 'track' ? (t.trackNo ? String(t.trackNo) : '') : k === 'albumArtist' ? (t.aaTag || t.albumArtist === 'Varios artistas' ? t.albumArtist : '') : String(t[k] || '');
+        function openTagEditor(list) {
+            if (!isDesktop() || !canPickDir) { showToast('La edición de etiquetas solo está disponible en el PC (Chrome o Edge).', 'info'); return; }
+            tagEditList = list.slice();
+            tagEditPic = undefined;
+            const multi = list.length > 1;
+            const genres = [...new Set([...mp3Tracks.map(t => t.genre).filter(Boolean), ...ID3_GENRES])].sort(coll.compare);
+            const cover = list[0].coverUrl;
+            const sameCover = list.every(t => t.coverUrl === cover);
+            const fields = TAG_FIELDS.filter(f => !(multi && f[2])).map(([k, label]) => {
+                const vals = [...new Set(list.map(t => trackFieldValue(t, k)))];
+                const common = vals.length === 1 ? vals[0] : '';
+                return `<label class="block ${k === 'title' || k === 'album' ? 'col-span-2' : ''}">
+                    <span class="block text-[11px] font-semibold text-slate-400 mb-1">${label}</span>
+                    <input data-tag="${k}" ${k === 'genre' ? 'list="tag-genres"' : ''} value="${escapeHTML(common)}" placeholder="${vals.length > 1 ? '(varios valores: déjalo así para no cambiarlo)' : ''}"
+                        oninput="this.dataset.dirty='1'" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:border-cyan-500">
+                </label>`;
+            }).join('');
+            const notMp3 = list.filter(t => !/\.mp3$/i.test(t.path)).length;
+            document.getElementById('tags-panel').innerHTML = `
+                <div class="flex items-center justify-between mb-3">
+                    <h3 class="text-base font-bold text-white">✏️ ${multi ? `Editar ${list.length} canciones` : 'Editar canción'}</h3>
+                    <button onclick="closeModal('modal-tags')" class="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800">✕</button>
+                </div>
+                ${multi ? `<p class="text-[11px] text-slate-400 mb-3">Solo se cambian los campos que toques. Los que tienen valores distintos aparecen vacíos.</p>` : `<p class="text-[11px] text-slate-500 mb-3 truncate">${escapeHTML(list[0].path)}</p>`}
+                <div class="flex gap-4">
+                    <div class="w-32 shrink-0">
+                        <div id="tag-cover" class="w-32 h-32 rounded-xl overflow-hidden bg-slate-950 border border-slate-700">${sameCover ? coverHTML(cover) : '<div class="w-full h-full flex items-center justify-center text-[11px] text-slate-500 text-center p-2">Carátulas distintas</div>'}</div>
+                        <button onclick="document.getElementById('tag-cover-file').click()" class="mt-2 w-full py-1.5 rounded-lg bg-slate-800 text-[11px] font-bold text-white hover:bg-slate-700">Elegir imagen…</button>
+                        <button onclick="tagSetCover(null)" class="mt-1 w-full py-1.5 rounded-lg text-[11px] font-bold text-slate-400 hover:text-rose-300">Quitar carátula</button>
+                        <input type="file" id="tag-cover-file" accept="image/*" class="hidden" onchange="tagPickCover(this.files[0]); this.value='';">
+                    </div>
+                    <div class="grid grid-cols-2 gap-2.5 flex-1">${fields}</div>
+                </div>
+                <datalist id="tag-genres">${genres.map(g => `<option value="${escapeHTML(g)}">`).join('')}</datalist>
+                ${notMp3 ? `<p class="mt-3 text-[11px] text-amber-300/90">${notMp3} archivo(s) no son MP3: esos no se pueden modificar.</p>` : ''}
+                ${!canWriteTags() ? `<p class="mt-3 text-[11px] text-amber-300/90">Para guardar, abre tu carpeta con «📁 Elegir carpeta».</p>` : ''}
+                <div class="mt-4 flex gap-2">
+                    <button onclick="closeModal('modal-tags')" class="flex-1 py-2.5 rounded-xl bg-slate-800 text-slate-300 text-sm font-semibold hover:bg-slate-700">Cancelar</button>
+                    <button onclick="saveTagEditor()" class="flex-1 py-2.5 rounded-xl bg-cyan-500 text-slate-950 text-sm font-extrabold hover:bg-cyan-400">Guardar en ${multi ? `los ${list.length} archivos` : 'el archivo'}</button>
+                </div>`;
+            openModal('modal-tags');
+        }
+        async function tagPickCover(file) {
+            if (!file) return;
+            try { tagSetCover(await imageToJpeg(file)); } catch (e) { showToast('No se pudo leer esa imagen.', 'error'); }
+        }
+        function tagSetCover(pic) {
+            tagEditPic = pic;
+            const box = document.getElementById('tag-cover');
+            box.innerHTML = pic ? `<img src="${URL.createObjectURL(pic.blob)}" class="w-full h-full object-cover">` : '<div class="w-full h-full flex items-center justify-center text-[11px] text-slate-500">Sin carátula</div>';
+        }
+        async function saveTagEditor() {
+            const multi = tagEditList.length > 1;
+            const ch = {};
+            document.querySelectorAll('#tags-panel [data-tag]').forEach(inp => {
+                const k = inp.dataset.tag, v = inp.value.trim();
+                if (multi && !inp.dataset.dirty) return;
+                if (!multi && v === trackFieldValue(tagEditList[0], k)) return;
+                ch[k] = v;
+            });
+            if (tagEditPic !== undefined) ch.picture = tagEditPic;
+            const items = tagEditList.map(t => ({ t, ch: { ...ch } }));
+            await writeTagsBatch(items);
+        }
+
+        // ---------- Automático: desde el nombre del archivo ----------
+        let fnameRows = [];
+        function parseFileName(path) {
+            let base = String(path).split('/').pop().replace(/\.[^.]+$/, '').replace(/_/g, ' ').replace(/\s+/g, ' ').trim();
+            let track = '';
+            const m = base.match(/^(\d{1,3})\s*[-.)\]]?\s+(.*)$/) || base.match(/^(\d{1,3})\s*[-.]\s*(.*)$/);
+            if (m && m[2]) { track = String(parseInt(m[1], 10)); base = m[2]; }
+            const parts = base.split(/\s+[-–]\s+/);
+            if (parts.length < 2) return null;
+            return { artist: parts[0].trim(), title: parts.slice(1).join(' - ').trim(), track };
+        }
+        function openFilenameTool(list) {
+            if (!isDesktop() || !canPickDir) { showToast('Solo disponible en el PC (Chrome o Edge).', 'info'); return; }
+            fnameRows = list.map(t => {
+                const p = parseFileName(t.path);
+                if (!p) return null;
+                const untagged = t.artist === 'Artista desconocido' || !t.artist;
+                return { t, p, on: untagged };
+            }).filter(Boolean);
+            const panel = document.getElementById('tags-panel');
+            if (!fnameRows.length) { showToast('Ninguno de esos archivos tiene un nombre tipo «Artista - Título».', 'info'); return; }
+            panel.innerHTML = `
+                <div class="flex items-center justify-between mb-2">
+                    <h3 class="text-base font-bold text-white">📄 Artista y título desde el nombre del archivo</h3>
+                    <button onclick="closeModal('modal-tags')" class="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800">✕</button>
+                </div>
+                <p class="text-[11px] text-slate-400 mb-3">Vienen marcadas las que no tienen artista. Revisa y marca o desmarca las que quieras.</p>
+                <div class="max-h-[55vh] overflow-y-auto rounded-xl border border-slate-800">
+                    <table class="w-full text-xs"><thead class="sticky top-0 bg-slate-900 text-slate-500 text-[10px] uppercase"><tr>
+                        <th class="p-2"><input type="checkbox" onchange="fnameRows.forEach(r=>r.on=this.checked); document.querySelectorAll('.fname-cb').forEach(c=>c.checked=this.checked)"></th>
+                        <th class="p-2 text-left">Archivo</th><th class="p-2 text-left">Artista</th><th class="p-2 text-left">Título</th><th class="p-2">Pista</th></tr></thead>
+                    <tbody>${fnameRows.map((r, i) => `<tr class="border-t border-slate-800">
+                        <td class="p-2 text-center"><input type="checkbox" class="fname-cb" ${r.on ? 'checked' : ''} onchange="fnameRows[${i}].on=this.checked"></td>
+                        <td class="p-2 text-slate-500 max-w-[220px] truncate" title="${escapeHTML(r.t.path)}">${escapeHTML(r.t.path.split('/').pop())}</td>
+                        <td class="p-2 text-white">${escapeHTML(r.p.artist)}<div class="text-[10px] text-slate-500">antes: ${escapeHTML(r.t.artist)}</div></td>
+                        <td class="p-2 text-white">${escapeHTML(r.p.title)}<div class="text-[10px] text-slate-500">antes: ${escapeHTML(r.t.title)}</div></td>
+                        <td class="p-2 text-center text-slate-300">${r.p.track || ''}</td></tr>`).join('')}</tbody></table>
+                </div>
+                <div class="mt-4 flex gap-2">
+                    <button onclick="closeModal('modal-tags')" class="flex-1 py-2.5 rounded-xl bg-slate-800 text-slate-300 text-sm font-semibold">Cancelar</button>
+                    <button onclick="saveFilenameTool()" class="flex-1 py-2.5 rounded-xl bg-cyan-500 text-slate-950 text-sm font-extrabold">Guardar las marcadas</button>
+                </div>`;
+            openModal('modal-tags');
+        }
+        function saveFilenameTool() {
+            const items = fnameRows.filter(r => r.on).map(r => {
+                const ch = { artist: r.p.artist, title: r.p.title };
+                if (r.p.track && !r.t.trackNo) ch.track = r.p.track;
+                return { t: r.t, ch };
+            });
+            writeTagsBatch(items);
+        }
+
+        // ---------- Automático: buscar año, estilo y carátula por internet ----------
+        let onlineRows = [], onlineStop = false, onlineOnlyMissing = true;
+        const normTxt = s => String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '')
+            .replace(/\(.*?\)|\[.*?\]/g, ' ').replace(/\b(remaster(ed)?|deluxe|edition|edicion|version|feat\.?|ft\.?)\b/g, ' ')
+            .replace(/[^a-z0-9]+/g, ' ').trim();
+        function similarity(a, b) {
+            const A = new Set(normTxt(a).split(' ').filter(Boolean)), B = new Set(normTxt(b).split(' ').filter(Boolean));
+            if (!A.size || !B.size) return 0;
+            let inter = 0; A.forEach(x => { if (B.has(x)) inter++; });
+            return inter / Math.max(A.size, B.size);
+        }
+        const sleep = ms => new Promise(r => setTimeout(r, ms));
+        let lastItunes = 0, lastMb = 0;
+        async function itunesSearch(term, entity) {
+            const wait = 3200 - (Date.now() - lastItunes); if (wait > 0) await sleep(wait);
+            lastItunes = Date.now();
+            try {
+                const r = await fetch(`https://itunes.apple.com/search?term=${encodeURIComponent(term)}&media=music&entity=${entity}&limit=10&country=es`);
+                if (!r.ok) return [];
+                return (await r.json()).results || [];
+            } catch (e) { return []; }
+        }
+        async function mbSearch(album, artist) {
+            const wait = 1200 - (Date.now() - lastMb); if (wait > 0) await sleep(wait);
+            lastMb = Date.now();
+            try {
+                const q = `releasegroup:"${album.replace(/"/g, '')}" AND artist:"${artist.replace(/"/g, '')}"`;
+                const r = await fetch(`https://musicbrainz.org/ws/2/release-group/?query=${encodeURIComponent(q)}&fmt=json&limit=5`);
+                if (!r.ok) return [];
+                return (await r.json())['release-groups'] || [];
+            } catch (e) { return []; }
+        }
+        async function lookupAlbumOnline(album, artist) {
+            const res = await itunesSearch(`${artist} ${album}`, 'album');
+            let best = null;
+            res.forEach(x => {
+                const sc = similarity(album, x.collectionName) * 0.6 + similarity(artist, x.artistName) * 0.4;
+                if (similarity(artist, x.artistName) >= 0.5 && similarity(album, x.collectionName) >= 0.5 && (!best || sc > best.sc)) best = { sc, x };
+            });
+            if (best) {
+                const x = best.x;
+                return { src: 'Apple Music', name: `${x.collectionName} — ${x.artistName}`, year: (x.releaseDate || '').slice(0, 4), genre: x.primaryGenreName || '',
+                    art: x.artworkUrl100 ? x.artworkUrl100.replace(/\/\d+x\d+bb\./, '/600x600bb.') : '', sc: best.sc };
+            }
+            const mb = await mbSearch(album, artist);
+            const g = mb.find(x => similarity(album, x.title) >= 0.6 && x['artist-credit'] && similarity(artist, x['artist-credit'].map(a => a.name).join(' ')) >= 0.5);
+            if (g) {
+                const tag = (g.tags || []).sort((a, b) => b.count - a.count)[0];
+                return { src: 'MusicBrainz', name: `${g.title} — ${g['artist-credit'].map(a => a.name).join(', ')}`, year: (g['first-release-date'] || '').slice(0, 4),
+                    genre: tag ? tag.name.charAt(0).toUpperCase() + tag.name.slice(1) : '', art: `https://coverartarchive.org/release-group/${g.id}/front-500`, sc: 0.7 };
+            }
+            return null;
+        }
+        async function lookupSongOnline(title, artist) {
+            const res = await itunesSearch(`${artist} ${title}`, 'song');
+            let best = null;
+            res.forEach(x => {
+                const st = similarity(title, x.trackName), sa = similarity(artist, x.artistName);
+                if (st >= 0.6 && sa >= 0.5 && (!best || st + sa > best.sc)) best = { sc: st + sa, x };
+            });
+            if (!best) return null;
+            const x = best.x;
+            return { src: 'Apple Music', name: `${x.trackName} — ${x.artistName}`, year: (x.releaseDate || '').slice(0, 4), genre: x.primaryGenreName || '', art: '', sc: best.sc / 2 };
+        }
+        function openOnlineTool(list) {
+            if (!isDesktop() || !canPickDir) { showToast('Solo disponible en el PC (Chrome o Edge).', 'info'); return; }
+            const panel = document.getElementById('tags-panel');
+            const albums = new Set(list.map(t => t.albumKey)).size;
+            panel.innerHTML = `
+                <div class="flex items-center justify-between mb-2">
+                    <h3 class="text-base font-bold text-white">🌐 Completar año, estilo y carátula por internet</h3>
+                    <button onclick="closeModal('modal-tags')" class="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800">✕</button>
+                </div>
+                <p class="text-xs text-slate-400">${list.length} canciones · ${albums} álbum(es). Se busca en Apple Music y, si no aparece, en MusicBrainz. Antes de guardar verás lo encontrado.</p>
+                <label class="mt-3 flex items-center gap-2 text-xs text-slate-300"><input type="checkbox" id="online-only-missing" checked class="accent-cyan-500"> Solo rellenar lo que falta (no cambiar años, estilos ni carátulas que ya tengan)</label>
+                <p class="mt-2 text-[11px] text-slate-500">Apple solo deja hacer unas 20 búsquedas por minuto: con muchos álbumes tardará un rato (unos ${Math.max(1, Math.ceil(albums * 3.3 / 60))} min como máximo). Puedes pararlo cuando quieras y guardar lo encontrado.</p>
+                <div class="mt-4 flex gap-2">
+                    <button onclick="closeModal('modal-tags')" class="flex-1 py-2.5 rounded-xl bg-slate-800 text-slate-300 text-sm font-semibold">Cancelar</button>
+                    <button onclick="runOnlineLookup()" class="flex-1 py-2.5 rounded-xl bg-cyan-500 text-slate-950 text-sm font-extrabold">Buscar</button>
+                </div>`;
+            onlineRows = [];
+            onlineList = list.slice();
+            openModal('modal-tags');
+        }
+        let onlineList = [];
+        async function runOnlineLookup() {
+            onlineOnlyMissing = document.getElementById('online-only-missing').checked;
+            onlineStop = false;
+            onlineRows = [];
+            // Agrupar por álbum; los "Varios"/"Sin álbum" se buscan canción a canción (sin carátula)
+            const groups = new Map();
+            onlineList.forEach(t => {
+                const generic = GENERIC_ALBUM.test(t.album || '') || t.album === 'Sin álbum';
+                const k = generic ? 'song:' + t.id : t.albumKey;
+                if (!groups.has(k)) groups.set(k, { generic, tracks: [] });
+                groups.get(k).tracks.push(t);
+            });
+            const needs = g => {
+                if (!onlineOnlyMissing) return true;
+                return g.tracks.some(t => !t.year || !t.genre) || (!g.generic && !albumCovers[g.tracks[0].albumKey]);
+            };
+            const todo = [...groups.values()].filter(needs);
+            const panel = document.getElementById('tags-panel');
+            for (let i = 0; i < todo.length && !onlineStop; i++) {
+                const g = todo[i], t0 = g.tracks[0];
+                panel.innerHTML = `<h3 class="text-base font-bold text-white mb-2">🌐 Buscando…</h3>
+                    <p class="text-xs text-slate-400 truncate">${escapeHTML(g.generic ? t0.title : t0.album)} — ${escapeHTML(g.generic ? t0.artist : t0.albumArtist)}</p>
+                    <div class="mt-3 h-1.5 rounded-full bg-slate-800 overflow-hidden"><div class="h-full bg-cyan-400" style="width:${Math.round(100 * i / todo.length)}%"></div></div>
+                    <p class="mt-2 text-[11px] text-slate-500">${i} / ${todo.length} · encontrados: ${onlineRows.length}</p>
+                    <button onclick="onlineStop=true" class="mt-4 w-full py-2 rounded-xl bg-slate-800 text-xs font-bold text-white">Parar y revisar lo encontrado</button>`;
+                const artist = g.generic ? t0.artist : (t0.albumArtist === 'Varios artistas' ? '' : t0.albumArtist);
+                const r = g.generic ? await lookupSongOnline(t0.title, t0.artist) : await lookupAlbumOnline(t0.album, artist || t0.artist);
+                if (r && (r.year || r.genre || r.art)) onlineRows.push({ g, r, on: r.sc >= 0.75 });
+            }
+            showOnlineResults();
+        }
+        function showOnlineResults() {
+            const panel = document.getElementById('tags-panel');
+            if (!onlineRows.length) {
+                panel.innerHTML = `<h3 class="text-base font-bold text-white mb-2">🌐 Sin resultados</h3><p class="text-xs text-slate-400">No se ha encontrado nada que añadir.</p>
+                    <button onclick="closeModal('modal-tags')" class="mt-4 w-full py-2.5 rounded-xl bg-slate-800 text-white text-sm font-bold">Cerrar</button>`;
+                return;
+            }
+            panel.innerHTML = `
+                <div class="flex items-center justify-between mb-2">
+                    <h3 class="text-base font-bold text-white">🌐 Revisa lo encontrado</h3>
+                    <button onclick="closeModal('modal-tags')" class="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800">✕</button>
+                </div>
+                <p class="text-[11px] text-slate-400 mb-3">Vienen marcadas las coincidencias más seguras. ${onlineOnlyMissing ? 'Solo se rellenará lo que falte.' : 'Se sobrescribirá lo que haya.'}</p>
+                <div class="max-h-[58vh] overflow-y-auto rounded-xl border border-slate-800">
+                    <table class="w-full text-xs"><thead class="sticky top-0 bg-slate-900 text-slate-500 text-[10px] uppercase"><tr>
+                        <th class="p-2"><input type="checkbox" onchange="onlineRows.forEach(r=>r.on=this.checked); document.querySelectorAll('.online-cb').forEach(c=>c.checked=this.checked)"></th>
+                        <th class="p-2"></th><th class="p-2 text-left">Tu música</th><th class="p-2 text-left">Encontrado</th><th class="p-2">Año</th><th class="p-2 text-left">Estilo</th></tr></thead>
+                    <tbody>${onlineRows.map((row, i) => {
+                        const t0 = row.g.tracks[0], r = row.r;
+                        return `<tr class="border-t border-slate-800">
+                        <td class="p-2 text-center"><input type="checkbox" class="online-cb" ${row.on ? 'checked' : ''} onchange="onlineRows[${i}].on=this.checked"></td>
+                        <td class="p-2"><div class="w-12 h-12 rounded overflow-hidden bg-slate-950">${r.art ? `<img src="${escapeHTML(r.art)}" class="w-full h-full object-cover" loading="lazy" onerror="this.remove()">` : ''}</div></td>
+                        <td class="p-2 text-white">${escapeHTML(row.g.generic ? t0.title : t0.album)}<div class="text-[10px] text-slate-500">${escapeHTML(row.g.generic ? t0.artist : t0.albumArtist)} · ${row.g.tracks.length} canc.${t0.year ? ' · ' + t0.year : ''}${t0.genre ? ' · ' + escapeHTML(t0.genre) : ''}</div></td>
+                        <td class="p-2 text-slate-300">${escapeHTML(r.name)}<div class="text-[10px] text-slate-500">${r.src}</div></td>
+                        <td class="p-2 text-center text-white">${escapeHTML(r.year || '')}</td>
+                        <td class="p-2 text-white">${escapeHTML(r.genre || '')}</td></tr>`;
+                    }).join('')}</tbody></table>
+                </div>
+                <div class="mt-4 flex gap-2">
+                    <button onclick="closeModal('modal-tags')" class="flex-1 py-2.5 rounded-xl bg-slate-800 text-slate-300 text-sm font-semibold">Cancelar</button>
+                    <button onclick="saveOnlineResults()" class="flex-1 py-2.5 rounded-xl bg-cyan-500 text-slate-950 text-sm font-extrabold">Guardar las marcadas</button>
+                </div>`;
+        }
+        function saveOnlineResults() {
+            const items = [];
+            onlineRows.filter(x => x.on).forEach(({ g, r }) => {
+                const pic = !g.generic && r.art && (!onlineOnlyMissing || !albumCovers[g.tracks[0].albumKey]) ? { url: r.art } : undefined;
+                g.tracks.forEach(t => {
+                    const ch = {};
+                    if (r.year && (!onlineOnlyMissing || !t.year)) ch.year = r.year;
+                    if (r.genre && (!onlineOnlyMissing || !t.genre)) ch.genre = r.genre;
+                    if (pic) ch.picture = pic;     // mismo objeto: la imagen se descarga una sola vez por álbum
+                    if (Object.keys(ch).length) items.push({ t, ch });
+                });
+            });
+            writeTagsBatch(items);
+        }
+
         function openModal(id) { document.getElementById(id).classList.remove('hidden'); }
         function closeModal(id) { document.getElementById(id).classList.add('hidden'); }
 

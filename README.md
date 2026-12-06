@@ -68,6 +68,13 @@ Reproductor de radio online para el móvil y el ordenador, con más de 60 emisor
 - Ordena las canciones por artista, álbum, título, duración, estilo o año (ascendente o descendente).
 - Vistas por Artistas, Álbumes, Estilos y Años. La duración se calcula sola y se guarda con la biblioteca.
 
+## 🏷️ Editor de etiquetas (PC, Chrome o Edge)
+
+- Edita título, artista, álbum, artista del álbum, pista, año, estilo y carátula de una canción o de muchas a la vez (o de un álbum entero).
+- Completa artista y título desde nombres de archivo tipo «Artista - Título.mp3».
+- Busca año, estilo y carátula en Apple Music y MusicBrainz, con revisión antes de guardar.
+- Escribe directamente en los MP3 (ID3v2.3), conservando el resto de etiquetas.
+
 ## 🚗 Modo coche
 
 - Pantalla completa con el logo grande, el nombre de la emisora, la canción y **tres botones enormes**: anterior, play/pausa y siguiente.
