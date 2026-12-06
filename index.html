@@ -111,6 +111,7 @@
         body.desktop #header-top { max-width: none; flex-direction: row-reverse; justify-content: space-between; }
         body.desktop #search-wrap { max-width: 420px; margin: -44px 0 0 0; }
         body.desktop #btn-mp3 { display: none !important; }
+        .pl-drop { box-shadow: inset 0 2px 0 #22d3ee; }
         body.desktop .mp3-sticky { position: sticky; top: var(--hdr-h, 64px); z-index: 20; background: #070b14; margin: 0 -28px; padding: 10px 28px 0; box-shadow: 0 10px 14px -12px rgba(0,0,0,.8); }
         body.desktop main { max-width: none !important; padding: 20px 28px 130px !important; }
         body.desktop #list-title { font-size: 26px; font-weight: 900; text-transform: none; letter-spacing: -0.02em; color: #fff; }
@@ -3314,7 +3315,8 @@
                 workingUrls: Object.fromEntries(stations.filter(s => s.isDefault && s.url).map(s => [s.id, s.url])),
                 history: songHistory,
                 liked: likedSongs,
-                settings: { eq: { on: eqEnabled, gains: eqGains, preset: eqPreset }, football: fb, mp3Sort }
+                settings: { eq: { on: eqEnabled, gains: eqGains, preset: eqPreset }, football: fb, mp3Sort },
+                playlists
             };
         }
         // Aplica una copia (archivo o enlace de sincronización). Combina con lo que ya hay.
@@ -3359,7 +3361,16 @@
                 fb.delays = { ...(fb.delays || {}), ...(st.football.delays || {}) };
                 fbSave(); fbPaint();
             }
-            if (st.mp3Sort && MP3_SORTS[st.mp3Sort.key]) { mp3Sort = { key: st.mp3Sort.key, dir: st.mp3Sort.dir === -1 ? -1 : 1 }; try { localStorage.setItem(MP3_SORT_KEY, JSON.stringify(mp3Sort)); } catch (e) {} }
+            if (Array.isArray(data.playlists)) {
+                data.playlists.forEach(pl => {
+                    if (!pl || !pl.id || !Array.isArray(pl.items)) return;
+                    const cur = playlists.find(p => p.id === pl.id);
+                    if (cur) pl.items.forEach(x => { if (!cur.items.includes(x)) cur.items.push(x); });
+                    else playlists.push({ id: pl.id, name: String(pl.name || 'Lista'), items: pl.items.slice(), created: pl.created || Date.now() });
+                });
+                savePlaylists();
+            }
+            if (st.mp3Sort && SORT_KEYS.includes(st.mp3Sort.key)) { mp3Sort = { key: st.mp3Sort.key, dir: st.mp3Sort.dir === -1 ? -1 : 1 }; try { localStorage.setItem(MP3_SORT_KEY, JSON.stringify(mp3Sort)); } catch (e) {} }
             saveStations();
             renderAllLists();
             return `${favs.size} favoritas${added ? `, ${added} ${added === 1 ? 'emisora añadida' : 'emisoras añadidas'}` : ''}`;
@@ -3421,6 +3432,7 @@
             const d = buildBackupData();
             delete d.history;
             delete d.workingUrls;
+            delete d.playlists;   // las listas van en la copia de seguridad (ocupan demasiado para un enlace)
             d.liked = (d.liked || []).slice(-150);
             let skipped = 0;
             d.customStations = d.customStations.map(cs => {
@@ -4369,7 +4381,11 @@
         }
 
         // ---- Guardar / cargar la biblioteca en el dispositivo ----
-        const LIB_FIELDS = ['id', 'path', 'size', 'lm', 'title', 'artist', 'albumArtist', 'album', 'albumKey', 'aaTag', 'trackNo', 'discNo', 'year', 'genre', 'dur'];
+        const LIB_FIELDS = ['id', 'path', 'size', 'lm', 'title', 'artist', 'albumArtist', 'album', 'albumKey', 'aaTag', 'trackNo', 'discNo', 'year', 'genre', 'dur', 'plays', 'lastPlayed'];
+        async function saveLibraryMeta() {
+            const meta = mp3Tracks.map(t => Object.fromEntries(LIB_FIELDS.map(k => [k, t[k]])));
+            await idbStore('library', 'readwrite', st => { st.put(meta, 'tracks'); return null; });
+        }
         async function saveLibrary() {
             const meta = mp3Tracks.map(t => Object.fromEntries(LIB_FIELDS.map(k => [k, t[k]])));
             await idbStore('library', 'readwrite', st => { st.put(meta, 'tracks'); st.put(coverSrc, 'coverSrc'); return null; });
@@ -4421,13 +4437,16 @@
 
         // ---- Orden elegido por el usuario ----
         const MP3_SORT_KEY = 'mi_radio_mp3_sort_v1';
-        const MP3_SORTS = { artist: 'Artista', album: 'Álbum', title: 'Título', track: 'Nº de pista', dur: 'Duración', genre: 'Estilo', year: 'Año' };
+        const MP3_SORTS = { artist: 'Artista', album: 'Álbum', title: 'Título', track: 'Nº de pista', dur: 'Duración', genre: 'Estilo', year: 'Año', plays: 'Más escuchadas', added: 'Fecha del archivo' };
+        const SORT_KEYS = ['artist', 'album', 'title', 'track', 'dur', 'genre', 'year', 'albumArtist', 'disc', 'plays', 'lastPlayed', 'kbps', 'size', 'format', 'added', 'folder'];
         let mp3Sort = { key: 'artist', dir: 1 };
-        try { const v = JSON.parse(localStorage.getItem(MP3_SORT_KEY) || 'null'); if (v && MP3_SORTS[v.key]) mp3Sort = { key: v.key, dir: v.dir === -1 ? -1 : 1 }; } catch (e) {}
+        try { const v = JSON.parse(localStorage.getItem(MP3_SORT_KEY) || 'null'); if (v && SORT_KEYS.includes(v.key)) mp3Sort = { key: v.key, dir: v.dir === -1 ? -1 : 1 }; } catch (e) {}
         function setMp3Sort(key, fromHeader) {
-            if (key === '__dir') mp3Sort.dir = -mp3Sort.dir;
-            else if (fromHeader && mp3Sort.key === key) mp3Sort.dir = -mp3Sort.dir;
-            else if (MP3_SORTS[key]) { mp3Sort.key = key; if (fromHeader) mp3Sort.dir = 1; }
+            const inPl = mp3Filter && mp3Filter.type === 'playlist';
+            if (key === '__pl') { plSorted = false; renderAllLists(); return; }
+            if (key === '__dir') { mp3Sort.dir = -mp3Sort.dir; if (inPl) plSorted = true; }
+            else if (fromHeader && mp3Sort.key === key && (!inPl || plSorted)) mp3Sort.dir = -mp3Sort.dir;
+            else if (SORT_KEYS.includes(key)) { mp3Sort.key = key; if (fromHeader) mp3Sort.dir = 1; if (inPl) plSorted = true; }
             try { localStorage.setItem(MP3_SORT_KEY, JSON.stringify(mp3Sort)); } catch (e) {}
             renderAllLists();
         }
@@ -4446,7 +4465,10 @@
                 dur: (a, b) => emptyLast(a.dur, b.dur) || d * ((a.dur || 0) - (b.dur || 0)) || base(a, b),
                 genre: (a, b) => emptyLast(a.genre, b.genre) || d * coll.compare(a.genre || '', b.genre || '') || base(a, b),
                 year: (a, b) => emptyLast(a.year, b.year) || d * ((parseInt(a.year, 10) || 0) - (parseInt(b.year, 10) || 0)) || base(a, b)
-            }[mp3Sort.key] || ((a, b) => base(a, b));
+            }[mp3Sort.key] || ((a, b) => {
+                const va = colSortVal(a, mp3Sort.key), vb = colSortVal(b, mp3Sort.key);
+                return emptyLast(va, vb) || d * (typeof va === 'number' ? va - vb : coll.compare(va, vb)) || base(a, b);
+            });
             return [...list].sort(cmp);
         }
         function fmtDur(sec) {
@@ -4569,6 +4591,11 @@
             if (mp3Filter && mp3Filter.type === 'album') list = list.filter(t => t.albumKey === mp3Filter.value);
             if (mp3Filter && mp3Filter.type === 'genre') list = list.filter(t => (t.genre || '') === mp3Filter.value);
             if (mp3Filter && mp3Filter.type === 'year') list = list.filter(t => (t.year || '') === mp3Filter.value);
+            if (mp3Filter && mp3Filter.type === 'playlist') {
+                list = playlistTracks(mp3Filter.value);
+                if (q) list = list.filter(t => (t.title + ' ' + t.artist + ' ' + t.album).toLowerCase().includes(q));
+                return plSorted ? sortTracksBy(list) : list;
+            }
             if (q) list = list.filter(t => (t.title + ' ' + t.artist + ' ' + t.album + ' ' + (t.genre || '') + ' ' + (t.year || '')).toLowerCase().includes(q));
             return sortTracksBy(list);
         }
@@ -4641,7 +4668,7 @@
             }
 
             let html = loaders + (!filesAttached() ? `<p class="mt-3 text-[11px] text-amber-300/90">Biblioteca guardada. Al darle al play te pediré ${savedDirHandle ? 'permiso para abrir la carpeta' : 'que elijas de nuevo la carpeta'} (solo se leen las canciones nuevas).</p>` : '') +
-                `<div class="flex items-center gap-2 mt-4 mb-4 overflow-x-auto no-scrollbar -mx-1 px-1">${seg('canciones', 'Canciones')}${seg('artistas', 'Artistas')}${seg('albumes', 'Álbumes')}${seg('estilos', 'Estilos')}${seg('anos', 'Años')}</div>`;
+                `<div class="flex items-center gap-2 mt-4 mb-4 overflow-x-auto no-scrollbar -mx-1 px-1">${seg('canciones', 'Canciones')}${seg('artistas', 'Artistas')}${seg('albumes', 'Álbumes')}${seg('estilos', 'Estilos')}${seg('anos', 'Años')}${seg('listas', '🎶 Listas')}</div>`;
 
             if (mp3Filter) {
                 html += `<button onclick="mp3Back()" class="text-xs font-bold text-cyan-300 mb-3">← Volver</button>`;
@@ -4657,7 +4684,8 @@
                         <div class="min-w-0"><p class="text-[11px] font-bold uppercase text-slate-400">Álbum</p>
                         <h3 class="text-xl sm:text-3xl font-black text-white leading-tight">${escapeHTML(first ? first.album : '')}</h3>
                         <p class="text-sm text-slate-300 mt-1">${escapeHTML(first ? first.albumArtist : '')}${first && first.year ? ' · ' + first.year : ''}${first && first.genre ? ' · ' + escapeHTML(first.genre) : ''}</p>
-                        ${desk && canPickDir ? `<div class="mt-2 flex gap-2"><button onclick="editAlbumTags(${JSON.stringify(mp3Filter.value).replace(/"/g, '&quot;')})" class="px-3 py-1.5 rounded-full bg-slate-800 text-xs font-bold text-white hover:bg-slate-700">✏️ Editar álbum</button><button onclick="openOnlineTool(mp3Tracks.filter(t => t.albumKey === ${JSON.stringify(mp3Filter.value).replace(/"/g, '&quot;')}))" class="px-3 py-1.5 rounded-full bg-slate-800 text-xs font-bold text-white hover:bg-slate-700">🌐 Buscar año, estilo y carátula</button></div>` : ''}</div>
+                        <div class="mt-2 flex flex-wrap gap-2"><button onclick="openAddToPlaylist(mp3Tracks.filter(t => t.albumKey === ${JSON.stringify(mp3Filter.value).replace(/"/g, '&quot;')}).map(t => t.id))" class="px-3 py-1.5 rounded-full bg-emerald-500 text-black text-xs font-extrabold">＋ Añadir a lista</button>
+                        ${desk && canPickDir ? `<button onclick="editAlbumTags(${JSON.stringify(mp3Filter.value).replace(/"/g, '&quot;')})" class="px-3 py-1.5 rounded-full bg-slate-800 text-xs font-bold text-white hover:bg-slate-700">✏️ Editar álbum</button><button onclick="openOnlineTool(mp3Tracks.filter(t => t.albumKey === ${JSON.stringify(mp3Filter.value).replace(/"/g, '&quot;')}))" class="px-3 py-1.5 rounded-full bg-slate-800 text-xs font-bold text-white hover:bg-slate-700">🌐 Buscar año, estilo y carátula</button>` : ''}</div></div>
                     </div>`;
                 } else if (mp3Filter.type === 'genre' || mp3Filter.type === 'year') {
                     html += `<p class="text-[11px] font-bold uppercase text-slate-400">${mp3Filter.type === 'genre' ? 'Estilo' : 'Año'}</p><h3 class="text-xl sm:text-3xl font-black text-white mb-4">${escapeHTML(mp3Filter.label)}</h3>`;
@@ -4678,6 +4706,8 @@
                     </button>`).join('') + `</div>`;
             } else if (mp3View === 'albumes') {
                 html += albumsGridHTML(groupAlbums(), desk);
+            } else if (mp3View === 'listas') {
+                html += playlistsGridHTML(desk);
             } else if (mp3View === 'estilos' || mp3View === 'anos') {
                 const field = mp3View === 'estilos' ? 'genre' : 'year';
                 const groups = groupBy(field);
@@ -4714,117 +4744,404 @@
         let mp3RenderedList = [];
         function tracksHTML(list) {
             mp3RenderedList = list;
-            if (!list.length) return `<p class="text-xs text-slate-500 p-4 text-center">No hay canciones que coincidan.</p>`;
+            if (!list.length) return plHeaderHTML() + `<p class="text-xs text-slate-500 p-4 text-center">${mp3Filter && mp3Filter.type === 'playlist' ? 'Esta lista está vacía. Añade canciones con el botón ＋ de cada canción.' : 'No hay canciones que coincidan.'}</p>`;
             const curId = localMode && mp3Queue[mp3Index] ? mp3Queue[mp3Index].id : null;
             const shown = list.slice(0, 2000);
-            const albumView = mp3Filter && mp3Filter.type === 'album';
             const total = list.reduce((a, t) => a + (t.dur || 0), 0);
             const pending = list.some(t => !t.dur && t.file);
             if (isDesktop()) return tracksTableHTML(list, shown, curId, total, pending);
+            const inPl = plEditable();
             const sortBar = `
                 <div class="flex items-center gap-1.5 mb-3">
                     <label class="text-[11px] font-bold text-slate-500">Ordenar por</label>
                     <select onchange="setMp3Sort(this.value)" class="bg-slate-900 border border-slate-700 rounded-lg px-2 py-1 text-xs font-bold text-white focus:outline-none focus:border-cyan-500">
-                        ${Object.entries(MP3_SORTS).map(([k, l]) => `<option value="${k}" ${mp3Sort.key === k ? 'selected' : ''}>${l}</option>`).join('')}
+                        ${inPl ? `<option value="__pl" ${!plSorted ? 'selected' : ''}>Orden de la lista</option>` : ''}
+                        ${Object.entries(MP3_SORTS).map(([k, l]) => `<option value="${k}" ${(!inPl || plSorted) && mp3Sort.key === k ? 'selected' : ''}>${l}</option>`).join('')}
                     </select>
                     <button onclick="setMp3Sort('__dir')" title="Invertir orden" class="px-2 py-1 rounded-lg bg-slate-900 border border-slate-700 text-xs font-bold text-white">${mp3Sort.dir === 1 ? '↓ A-Z' : '↑ Z-A'}</button>
                     ${mp3Sort.key === 'dur' && pending ? `<span class="text-[10px] text-amber-300/90">calculando duraciones…</span>` : ''}
                 </div>`;
-            const extra = t => mp3Sort.key === 'year' && t.year ? ' · ' + t.year : mp3Sort.key === 'genre' && t.genre ? ' · ' + escapeHTML(t.genre) : '';
-            return sortBar + `
+            const extra = t => mp3Sort.key === 'year' && t.year ? ' · ' + t.year : mp3Sort.key === 'genre' && t.genre ? ' · ' + escapeHTML(t.genre) : mp3Sort.key === 'plays' && t.plays ? ` · ${t.plays} escuchas` : '';
+            return plHeaderHTML() + sortBar + `
                 <div class="flex gap-2 mb-3">
                     <button onclick="playMp3List(false)" class="px-4 py-2 rounded-full bg-emerald-500 text-black text-xs font-extrabold hover:scale-[1.03]">▶ Reproducir</button>
                     <button onclick="playMp3List(true)" class="px-4 py-2 rounded-full bg-slate-800 text-white text-xs font-bold hover:bg-slate-700">🔀 Aleatorio</button>
                     <span class="ml-auto self-center text-[11px] text-slate-500">${list.length} ${list.length === 1 ? 'canción' : 'canciones'}${total ? ' · ' + fmtDur(total) : ''}</span>
                 </div>
                 <div class="space-y-0.5">` + shown.map((t, i) => `
-                    <button onclick="playMp3At(${i})" class="w-full flex items-center gap-3 p-2 rounded-lg text-left ${t.id === curId ? 'bg-slate-800/90' : 'hover:bg-slate-800/50'}">
-                        <span class="w-6 text-right text-xs ${t.id === curId ? 'text-emerald-400' : 'text-slate-500'} shrink-0">${t.id === curId ? '♫' : (t.trackNo || '')}</span>
+                    <div role="button" onclick="playMp3At(${i})" class="w-full flex items-center gap-3 p-2 rounded-lg text-left cursor-pointer ${t.id === curId ? 'bg-slate-800/90' : 'hover:bg-slate-800/50'}">
+                        <span class="w-6 text-right text-xs ${t.id === curId ? 'text-emerald-400' : 'text-slate-500'} shrink-0">${t.id === curId ? '♫' : (inPl ? i + 1 : (t.trackNo || ''))}</span>
                         <div class="w-10 h-10 rounded-md overflow-hidden shrink-0">${coverHTML(t.coverUrl)}</div>
                         <div class="min-w-0 flex-1">
                             <p class="text-sm font-semibold truncate ${t.id === curId ? 'text-emerald-400' : 'text-white'}">${escapeHTML(t.title)}</p>
                             <p class="text-xs text-slate-400 truncate">${escapeHTML(t.artist)} · ${escapeHTML(t.album)}${extra(t)}</p>
                         </div>
                         <span class="text-[11px] tabular-nums text-slate-500 shrink-0">${fmtDur(t.dur)}</span>
-                    </button>`).join('') + `</div>` +
+                        ${inPl && !plSorted ? `<span class="flex flex-col shrink-0">
+                            <span onclick="event.stopPropagation(); plMove(${i}, -1)" class="px-1.5 text-slate-500 hover:text-white text-xs leading-none py-0.5">▲</span>
+                            <span onclick="event.stopPropagation(); plMove(${i}, 1)" class="px-1.5 text-slate-500 hover:text-white text-xs leading-none py-0.5">▼</span></span>` : ''}
+                        <span onclick="event.stopPropagation(); ${inPl ? `plRemoveAt(${i})` : `openAddToPlaylist(['${t.id}'])`}" title="${inPl ? 'Quitar de la lista' : 'Añadir a una lista'}" class="shrink-0 w-8 h-8 flex items-center justify-center rounded-full text-slate-400 hover:text-white hover:bg-slate-700 text-base">${inPl ? '✕' : '＋'}</span>
+                    </div>`).join('') + `</div>` +
                 (list.length > 2000 ? `<p class="text-xs text-slate-500 p-3 text-center">Se muestran las primeras 2000. Usa el buscador para encontrar el resto.</p>` : '');
         }
 
-        // Vista de escritorio: tabla con columnas ordenables
-        // Anchos de columna (se pueden arrastrar en la cabecera y se recuerdan)
-        const MP3_COLS_KEY = 'mi_radio_mp3_cols_v1';
-        const MP3_COL_DEFAULT = { track: 44, artist: 210, album: 230, genre: 140, year: 64, dur: 64 };
-        let mp3ColW = { ...MP3_COL_DEFAULT };
-        try { Object.assign(mp3ColW, JSON.parse(localStorage.getItem(MP3_COLS_KEY) || '{}')); } catch (e) {}
-        const mp3ColsCss = () => `${mp3ColW.track}px 2.5rem minmax(140px,1fr) ${mp3ColW.artist}px ${mp3ColW.album}px ${mp3ColW.genre}px ${mp3ColW.year}px ${mp3ColW.dur}px 1.75rem`;
+        // ---------------- Columnas de la tabla (PC) ----------------
+        const fileExt = t => (String(t.path || '').match(/\.([a-z0-9]+)$/i) || [, ''])[1].toUpperCase();
+        const fmtDate = ms => { if (!ms) return ''; const d = new Date(ms); return `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}/${d.getFullYear()}`; };
+        const kbpsOf = t => t.dur > 0 && t.size ? Math.round(t.size * 8 / t.dur / 1000) : 0;
+        const MP3_COLUMNS = [
+            { key: 'track', label: 'Nº', w: 44, right: true },
+            { key: 'cover', label: '', fixed: '2.5rem', nosort: true },
+            { key: 'title', label: 'Título', w: 300 },
+            { key: 'artist', label: 'Artista', w: 200 },
+            { key: 'albumArtist', label: 'Artista del álbum', w: 170, hidden: true },
+            { key: 'album', label: 'Álbum', w: 220 },
+            { key: 'disc', label: 'Disco', w: 54, right: true, hidden: true },
+            { key: 'genre', label: 'Estilo', w: 130 },
+            { key: 'year', label: 'Año', w: 60 },
+            { key: 'dur', label: 'Duración', w: 76, right: true },
+            { key: 'plays', label: 'Escuchas', w: 76, right: true, hidden: true },
+            { key: 'lastPlayed', label: 'Última escucha', w: 110, hidden: true },
+            { key: 'kbps', label: 'Kbps', w: 60, right: true, hidden: true },
+            { key: 'size', label: 'Tamaño', w: 76, right: true, hidden: true },
+            { key: 'format', label: 'Formato', w: 70, hidden: true },
+            { key: 'added', label: 'Fecha del archivo', w: 110, hidden: true },
+            { key: 'folder', label: 'Carpeta', w: 220, hidden: true }
+        ];
+        const MP3_COL_BY_KEY = Object.fromEntries(MP3_COLUMNS.map(c => [c.key, c]));
+        // Valor para ordenar
+        function colSortVal(t, k) {
+            switch (k) {
+                case 'track': return t.trackNo || 0;
+                case 'disc': return t.discNo || 0;
+                case 'dur': return t.dur || 0;
+                case 'plays': return t.plays || 0;
+                case 'lastPlayed': return t.lastPlayed || 0;
+                case 'kbps': return kbpsOf(t);
+                case 'size': return t.size || 0;
+                case 'added': return t.lm || 0;
+                case 'year': return parseInt(t.year, 10) || 0;
+                case 'format': return fileExt(t);
+                case 'folder': return dirOf(t.path);
+                default: return String(t[k] || '');
+            }
+        }
+        // Texto que se ve en la celda
+        function colCell(t, k, i, curId, inPl) {
+            switch (k) {
+                case 'track': return t.id === curId ? '♫' : (inPl && !plSorted ? i + 1 : (t.trackNo || ''));
+                case 'disc': return t.discNo > 1 ? t.discNo : '';
+                case 'dur': return fmtDur(t.dur);
+                case 'plays': return t.plays || '';
+                case 'lastPlayed': return fmtDate(t.lastPlayed);
+                case 'kbps': return kbpsOf(t) || '';
+                case 'size': return t.size ? (t.size / 1048576).toFixed(1) + ' MB' : '';
+                case 'added': return fmtDate(t.lm);
+                case 'format': return fileExt(t);
+                case 'folder': return dirOf(t.path).split('/').slice(1).join('/').replace(/\/$/, '');
+                default: return t[k] || '';
+            }
+        }
+        const MP3_COLS_KEY = 'mi_radio_mp3_cols_v2';
+        let mp3ColW = {}, mp3ColHidden = {};
+        MP3_COLUMNS.forEach(c => { if (c.w) mp3ColW[c.key] = c.w; mp3ColHidden[c.key] = !!c.hidden; });
+        try {
+            const sv = JSON.parse(localStorage.getItem(MP3_COLS_KEY) || '{}');
+            Object.assign(mp3ColW, sv.w || {}); Object.assign(mp3ColHidden, sv.h || {});
+        } catch (e) {}
+        const saveCols = () => { try { localStorage.setItem(MP3_COLS_KEY, JSON.stringify({ w: mp3ColW, h: mp3ColHidden })); } catch (e) {} };
+        const visibleCols = () => MP3_COLUMNS.filter(c => !mp3ColHidden[c.key] || c.key === 'title');
+        // Las columnas se reparten el ancho en proporción (nunca se salen de la pantalla)
+        const mp3ColsCss = () => visibleCols().map(c => c.fixed || `minmax(0, ${mp3ColW[c.key]}fr)`).join(' ') + ' 3.5rem';
         const MP3_COLS = 'grid-template-columns: var(--mp3-cols);';
         function applyMp3Cols() { const b = document.getElementById('mp3-view'); if (b) b.style.setProperty('--mp3-cols', mp3ColsCss()); }
         let colDrag = null;
         function startColResize(ev, key) {
             ev.preventDefault(); ev.stopPropagation();
-            colDrag = { key, x: ev.clientX, w: mp3ColW[key] };
+            const headRow = ev.target.closest('[data-colhead]');
+            const fr = visibleCols().filter(c => !c.fixed).reduce((a, c) => a + mp3ColW[c.key], 0);
+            const fixedPx = 40 + 56 + 12 * visibleCols().length;   // carátula + iconos + huecos
+            const avail = Math.max(200, (headRow ? headRow.clientWidth : 1000) - fixedPx);
+            colDrag = { key, x: ev.clientX, w: mp3ColW[key], scale: fr / avail };
             document.body.style.cursor = 'col-resize';
             document.body.style.userSelect = 'none';
         }
         window.addEventListener('mousemove', ev => {
             if (!colDrag) return;
-            mp3ColW[colDrag.key] = Math.max(36, Math.min(600, Math.round(colDrag.w + ev.clientX - colDrag.x)));
+            mp3ColW[colDrag.key] = Math.max(30, Math.min(1200, Math.round(colDrag.w + (ev.clientX - colDrag.x) * colDrag.scale)));
             applyMp3Cols();
         });
         window.addEventListener('mouseup', () => {
             if (!colDrag) return;
             colDrag = null;
             document.body.style.cursor = ''; document.body.style.userSelect = '';
-            try { localStorage.setItem(MP3_COLS_KEY, JSON.stringify(mp3ColW)); } catch (e) {}
+            saveCols();
         });
-        function resetColWidth(key) {
-            mp3ColW[key] = MP3_COL_DEFAULT[key]; applyMp3Cols();
-            try { localStorage.setItem(MP3_COLS_KEY, JSON.stringify(mp3ColW)); } catch (e) {}
-        }
+        function resetColWidth(key) { const c = MP3_COL_BY_KEY[key]; if (c && c.w) { mp3ColW[key] = c.w; applyMp3Cols(); saveCols(); } }
+        let colMenuOpen = false;
+        function toggleColMenu() { colMenuOpen = !colMenuOpen; renderAllLists(); }
+        function toggleCol(key) { mp3ColHidden[key] = !mp3ColHidden[key]; saveCols(); renderAllLists(); }
+        function resetCols() { MP3_COLUMNS.forEach(c => { if (c.w) mp3ColW[c.key] = c.w; mp3ColHidden[c.key] = !!c.hidden; }); saveCols(); renderAllLists(); }
+
         function tracksTableHTML(list, shown, curId, total, pending) {
-            const head = (key, label, right, resizable = true) => {
-                const on = mp3Sort.key === key;
-                return `<div class="relative min-w-0 flex ${right ? 'justify-end' : ''}">
-                    <button onclick="setMp3Sort('${key}', true)" class="flex items-center gap-1 min-w-0 truncate text-left uppercase tracking-wider hover:text-white ${on ? 'text-white' : ''}">${label}${on ? `<span class="text-cyan-400">${mp3Sort.dir === 1 ? '▲' : '▼'}</span>` : ''}</button>
-                    ${resizable ? `<span onmousedown="startColResize(event, '${key}')" ondblclick="resetColWidth('${key}')" title="Arrastra para cambiar el ancho (doble clic: ancho original)" class="absolute -right-2 top-[-4px] bottom-[-4px] w-3 cursor-col-resize flex justify-center group/rs"><span class="w-px h-full bg-slate-700 group-hover/rs:bg-cyan-400"></span></span>` : ''}
+            const inPl = plEditable();
+            const cols = visibleCols();
+            const head = c => {
+                if (c.nosort) return `<span></span>`;
+                const on = (!inPl || plSorted) && mp3Sort.key === c.key;
+                return `<div class="relative min-w-0 flex ${c.right ? 'justify-end' : ''}">
+                    <button onclick="setMp3Sort('${c.key}', true)" class="flex items-center gap-1 min-w-0 text-left uppercase tracking-wider hover:text-white ${on ? 'text-white' : ''}"><span class="truncate">${c.label}</span>${on ? `<span class="text-cyan-400">${mp3Sort.dir === 1 ? '▲' : '▼'}</span>` : ''}</button>
+                    <span onmousedown="startColResize(event, '${c.key}')" ondblclick="resetColWidth('${c.key}')" title="Arrastra para cambiar el ancho (doble clic: ancho original)" class="absolute -right-2 top-[-4px] bottom-[-4px] w-3 cursor-col-resize flex justify-center group/rs"><span class="w-px h-full bg-slate-700 group-hover/rs:bg-cyan-400"></span></span>
                 </div>`;
             };
-            return `<!--STICKY-START-->
+            const cell = (c, t, i) => {
+                if (c.key === 'cover') return `<div class="w-9 h-9 rounded overflow-hidden">${coverHTML(t.coverUrl)}</div>`;
+                if (c.key === 'track' && tagMode) return `<span class="text-right"><input type="checkbox" ${tagSel.has(t.id) ? 'checked' : ''} class="accent-cyan-500 pointer-events-none"></span>`;
+                const v = escapeHTML(String(colCell(t, c.key, i, curId, inPl)));
+                const cur = t.id === curId;
+                const cls = c.key === 'title' ? `text-sm font-semibold ${cur ? 'text-emerald-400' : 'text-white'}` : c.key === 'track' ? (cur ? 'text-emerald-400' : 'text-slate-500') : c.key === 'artist' ? 'text-slate-300' : 'text-slate-400';
+                return `<span class="truncate ${c.right ? 'text-right tabular-nums' : ''} ${cls}" ${c.key === 'folder' ? `title="${v}"` : ''}>${v}</span>`;
+            };
+            const colMenu = colMenuOpen ? `<div class="mb-3 p-3 rounded-xl bg-slate-900 border border-slate-700">
+                    <div class="flex items-center mb-2"><b class="text-xs text-white">Columnas visibles</b>
+                    <button onclick="resetCols()" class="ml-auto text-[11px] font-bold text-slate-400 hover:text-white">Restablecer</button>
+                    <button onclick="toggleColMenu()" class="ml-3 text-[11px] font-bold text-cyan-300">Hecho</button></div>
+                    <div class="grid grid-cols-[repeat(auto-fill,minmax(150px,1fr))] gap-1.5">${MP3_COLUMNS.filter(c => c.key !== 'title').map(c => `
+                        <label class="flex items-center gap-2 text-xs text-slate-300 cursor-pointer"><input type="checkbox" ${!mp3ColHidden[c.key] ? 'checked' : ''} onchange="toggleCol('${c.key}')" class="accent-cyan-500">${c.label || 'Carátula'}</label>`).join('')}</div>
+                    <p class="mt-2 text-[10px] text-slate-500">Arrastra la rayita entre los nombres de las columnas para cambiar su ancho.</p>
+                </div>` : '';
+            return plHeaderHTML() + `<!--STICKY-START-->
                 <div class="flex gap-2 mb-3 items-center">
                     <button onclick="playMp3List(false)" class="px-4 py-2 rounded-full bg-emerald-500 text-black text-xs font-extrabold hover:scale-[1.03]">▶ Reproducir</button>
                     <button onclick="playMp3List(true)" class="px-4 py-2 rounded-full bg-slate-800 text-white text-xs font-bold hover:bg-slate-700">🔀 Aleatorio</button>
-                    <button onclick="toggleTagMode()" class="px-4 py-2 rounded-full text-xs font-bold ${tagMode ? 'bg-cyan-500 text-slate-950' : 'bg-slate-800 text-white hover:bg-slate-700'}">✏️ Editar etiquetas</button>
+                    <button onclick="toggleTagMode()" class="px-4 py-2 rounded-full text-xs font-bold ${tagMode ? 'bg-cyan-500 text-slate-950' : 'bg-slate-800 text-white hover:bg-slate-700'}">✏️ Seleccionar / editar</button>
+                    <button onclick="toggleColMenu()" class="px-4 py-2 rounded-full text-xs font-bold ${colMenuOpen ? 'bg-white text-black' : 'bg-slate-800 text-white hover:bg-slate-700'}">☰ Columnas</button>
+                    ${inPl && plSorted ? `<button onclick="setMp3Sort('__pl')" class="px-3 py-2 rounded-full bg-slate-800 text-xs font-bold text-amber-300 hover:bg-slate-700">↺ Orden de la lista</button>` : ''}
                     ${mp3Sort.key === 'dur' && pending ? `<span class="text-[11px] text-amber-300/90">calculando duraciones…</span>` : ''}
-                    <span class="ml-auto text-[11px] text-slate-500">${list.length} ${list.length === 1 ? 'canción' : 'canciones'}${total ? ' · ' + fmtDur(total) : ''} · pulsa en una columna para ordenar</span>
+                    <span class="ml-auto text-[11px] text-slate-500">${list.length} ${list.length === 1 ? 'canción' : 'canciones'}${total ? ' · ' + fmtDur(total) : ''}${inPl && !plSorted ? ' · arrastra las filas para reordenar' : ' · pulsa en una columna para ordenar'}</span>
                 </div>
+                ${colMenu}
                 ${tagMode ? `<div class="flex flex-wrap items-center gap-2 mb-3 p-2.5 rounded-xl bg-cyan-500/10 border border-cyan-500/30 text-xs">
                     <b class="text-cyan-200 mr-1">${tagSel.size} seleccionada(s)</b>
                     <button onclick="tagSelectList(true)" class="px-2.5 py-1 rounded-lg bg-slate-800 text-white font-bold hover:bg-slate-700">Seleccionar toda la lista</button>
                     <button onclick="tagSelectList(false)" class="px-2.5 py-1 rounded-lg bg-slate-800 text-white font-bold hover:bg-slate-700">Ninguna</button>
                     <span class="w-px h-5 bg-slate-700 mx-1"></span>
-                    <button onclick="tagSel.size ? openTagEditor(selectedTracks()) : showToast('Marca primero alguna canción.', 'info')" class="px-2.5 py-1 rounded-lg bg-cyan-500 text-slate-950 font-extrabold">✏️ Editar</button>
+                    <button onclick="tagSel.size ? openAddToPlaylist([...tagSel]) : showToast('Marca primero alguna canción.', 'info')" class="px-2.5 py-1 rounded-lg bg-emerald-500 text-black font-extrabold">＋ Añadir a lista</button>
+                    ${inPl ? `<button onclick="plRemoveSelected()" class="px-2.5 py-1 rounded-lg bg-slate-800 text-rose-300 font-bold hover:bg-slate-700">✕ Quitar de esta lista</button>` : ''}
+                    <button onclick="tagSel.size ? openTagEditor(selectedTracks()) : showToast('Marca primero alguna canción.', 'info')" class="px-2.5 py-1 rounded-lg bg-cyan-500 text-slate-950 font-extrabold">✏️ Editar etiquetas</button>
                     <button onclick="openFilenameTool(tagSel.size ? selectedTracks() : [...mp3RenderedList])" class="px-2.5 py-1 rounded-lg bg-slate-800 text-white font-bold hover:bg-slate-700">📄 Desde el archivo y la carpeta</button>
                     <button onclick="openOnlineTool(tagSel.size ? selectedTracks() : [...mp3RenderedList])" class="px-2.5 py-1 rounded-lg bg-slate-800 text-white font-bold hover:bg-slate-700">🌐 Buscar en internet</button>
                     <span class="text-[11px] text-slate-400">${tagSel.size ? '' : '(sin selección, las dos últimas usan toda la lista)'}</span>
-                    ${!canWriteTags() ? `<span class="w-full text-[11px] text-amber-300/90">Para poder guardar en los archivos, abre tu carpeta con «📁 Elegir carpeta».</span>` : ''}
+                    ${!canWriteTags() ? `<span class="w-full text-[11px] text-amber-300/90">Para poder guardar etiquetas en los archivos, abre tu carpeta con «📁 Elegir carpeta».</span>` : ''}
                 </div>` : ''}
-                <div class="grid gap-3 px-2 pb-2 mb-1 border-b border-slate-800 text-[10px] font-bold text-slate-500" style="${MP3_COLS}">
-                    ${head('track', 'Nº', true)}<span></span>
-                    ${head('title', 'Título', false, false)}${head('artist', 'Artista')}${head('album', 'Álbum')}${head('genre', 'Estilo')}${head('year', 'Año')}${head('dur', '⏱', true)}<span></span>
+                <div data-colhead class="grid gap-3 px-2 pb-2 mb-1 border-b border-slate-800 text-[10px] font-bold text-slate-500" style="${MP3_COLS}">
+                    ${cols.map(head).join('')}<span></span>
                 </div><!--STICKY-END-->
                 <div>` + shown.map((t, i) => `
-                    <div role="button" onclick="${tagMode ? `tagToggleRow('${t.id}')` : `playMp3At(${i})`}" class="group w-full grid gap-3 items-center px-2 py-1.5 rounded-lg text-left text-xs cursor-pointer ${tagMode && tagSel.has(t.id) ? 'bg-cyan-500/15' : t.id === curId ? 'bg-slate-800/90' : 'hover:bg-slate-800/50'}" style="${MP3_COLS}">
-                        ${tagMode ? `<span class="text-right"><input type="checkbox" ${tagSel.has(t.id) ? 'checked' : ''} class="accent-cyan-500 pointer-events-none"></span>` : `<span class="text-right tabular-nums ${t.id === curId ? 'text-emerald-400' : 'text-slate-500'}">${t.id === curId ? '♫' : (t.trackNo || '')}</span>`}
-                        <div class="w-9 h-9 rounded overflow-hidden">${coverHTML(t.coverUrl)}</div>
-                        <span class="truncate text-sm font-semibold ${t.id === curId ? 'text-emerald-400' : 'text-white'}">${escapeHTML(t.title)}</span>
-                        <span class="truncate text-slate-300">${escapeHTML(t.artist)}</span>
-                        <span class="truncate text-slate-400">${escapeHTML(t.album)}</span>
-                        <span class="truncate text-slate-400">${escapeHTML(t.genre || '')}</span>
-                        <span class="tabular-nums text-slate-400">${escapeHTML(t.year || '')}</span>
-                        <span class="text-right tabular-nums text-slate-500">${fmtDur(t.dur)}</span>
-                        <span onclick="event.stopPropagation(); editOneTrack('${t.id}')" title="Editar etiquetas" class="opacity-0 group-hover:opacity-100 text-slate-400 hover:text-cyan-300 text-center">✏️</span>
+                    <div role="button" ${inPl && !plSorted && !tagMode ? `draggable="true" ondragstart="plDragStart(event, ${i})" ondragover="plDragOver(event, ${i})" ondrop="plDrop(event, ${i})" ondragend="plDragEnd()"` : ''}
+                        onclick="${tagMode ? `tagToggleRow('${t.id}')` : `playMp3At(${i})`}" class="group w-full grid gap-3 items-center px-2 py-1.5 rounded-lg text-left text-xs cursor-pointer ${tagMode && tagSel.has(t.id) ? 'bg-cyan-500/15' : t.id === curId ? 'bg-slate-800/90' : 'hover:bg-slate-800/50'}" style="${MP3_COLS}">
+                        ${cols.map(c => cell(c, t, i)).join('')}
+                        <span class="flex items-center justify-end gap-1 opacity-0 group-hover:opacity-100">
+                            <span onclick="event.stopPropagation(); ${inPl ? `plRemoveAt(${i})` : `openAddToPlaylist(['${t.id}'])`}" title="${inPl ? 'Quitar de la lista' : 'Añadir a una lista'}" class="text-slate-400 hover:text-white text-sm">${inPl ? '✕' : '＋'}</span>
+                            <span onclick="event.stopPropagation(); editOneTrack('${t.id}')" title="Editar etiquetas" class="text-slate-400 hover:text-cyan-300">✏️</span>
+                        </span>
                     </div>`).join('') + `</div>` +
                 (list.length > 2000 ? `<p class="text-xs text-slate-500 p-3 text-center">Se muestran las primeras 2000. Usa el buscador para encontrar el resto.</p>` : '');
+        }
+
+        // =========================================================================
+        // LISTAS DE REPRODUCCIÓN (Mis MP3)
+        // =========================================================================
+        const PL_KEY = 'mi_radio_playlists_v1';
+        let playlists = [];
+        try { playlists = JSON.parse(localStorage.getItem(PL_KEY) || '[]'); if (!Array.isArray(playlists)) playlists = []; } catch (e) { playlists = []; }
+        const savePlaylists = () => { try { localStorage.setItem(PL_KEY, JSON.stringify(playlists)); } catch (e) { showToast('No queda espacio para guardar las listas.', 'error'); } };
+        let plSorted = false;          // dentro de una lista: ¿ordenada por una columna o en su orden?
+        const SMART_LISTS = [
+            { id: 'smart:top', name: 'Las más escuchadas', icon: '🔥' },
+            { id: 'smart:recent', name: 'Escuchadas hace poco', icon: '🕘' },
+            { id: 'smart:new', name: 'Añadidas recientemente', icon: '🆕' }
+        ];
+        const currentPl = () => mp3Filter && mp3Filter.type === 'playlist' ? playlists.find(p => p.id === mp3Filter.value) : null;
+        const plEditable = () => !!currentPl();
+        function playlistTracks(id) {
+            if (id === 'smart:top') return mp3Tracks.filter(t => t.plays).sort((a, b) => b.plays - a.plays || (b.lastPlayed || 0) - (a.lastPlayed || 0)).slice(0, 100);
+            if (id === 'smart:recent') return mp3Tracks.filter(t => t.lastPlayed).sort((a, b) => b.lastPlayed - a.lastPlayed).slice(0, 100);
+            if (id === 'smart:new') return [...mp3Tracks].sort((a, b) => (b.lm || 0) - (a.lm || 0)).slice(0, 100);
+            const pl = playlists.find(p => p.id === id);
+            if (!pl) return [];
+            const byPath = new Map(mp3Tracks.map(t => [t.path, t]));
+            return pl.items.map(p => byPath.get(p)).filter(Boolean);
+        }
+        function openPlaylist(id) {
+            const pl = playlists.find(p => p.id === id) || SMART_LISTS.find(p => p.id === id);
+            if (!pl) return;
+            plSorted = false;
+            tagSel.clear();
+            mp3Filter = { type: 'playlist', value: id, label: pl.name };
+            renderAllLists(); window.scrollTo({ top: 0 });
+        }
+        function createPlaylist(name, paths) {
+            name = String(name || '').trim();
+            if (!name) return null;
+            const pl = { id: 'pl' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), name: name.slice(0, 80), items: [], created: Date.now() };
+            (paths || []).forEach(p => { if (!pl.items.includes(p)) pl.items.push(p); });
+            playlists.unshift(pl);
+            savePlaylists();
+            return pl;
+        }
+        function newPlaylistPrompt() {
+            const name = prompt('Nombre de la nueva lista:');
+            if (!name || !name.trim()) return;
+            const pl = createPlaylist(name);
+            renderAllLists();
+            showToast(`Lista «${pl.name}» creada. Añade canciones con el botón ＋.`, 'info');
+        }
+        function renamePlaylist() {
+            const pl = currentPl(); if (!pl) return;
+            const name = prompt('Nuevo nombre de la lista:', pl.name);
+            if (!name || !name.trim()) return;
+            pl.name = name.trim().slice(0, 80); mp3Filter.label = pl.name;
+            savePlaylists(); renderAllLists();
+        }
+        function deletePlaylist() {
+            const pl = currentPl(); if (!pl) return;
+            if (!confirm(`¿Borrar la lista «${pl.name}»? Las canciones no se borran.`)) return;
+            playlists = playlists.filter(p => p !== pl);
+            savePlaylists();
+            mp3Filter = null; mp3View = 'listas';
+            renderAllLists();
+        }
+        function plRemoveAt(i) {
+            const pl = currentPl(); if (!pl) return;
+            const t = mp3RenderedList[i]; if (!t) return;
+            pl.items = pl.items.filter(p => p !== t.path);
+            savePlaylists(); renderAllLists();
+        }
+        function plRemoveSelected() {
+            const pl = currentPl(); if (!pl || !tagSel.size) return;
+            const paths = new Set(selectedTracks().map(t => t.path));
+            pl.items = pl.items.filter(p => !paths.has(p));
+            tagSel.clear(); savePlaylists(); renderAllLists();
+        }
+        function plMove(i, dir) {
+            const pl = currentPl(); if (!pl) return;
+            const list = mp3RenderedList.map(t => t.path);
+            const j = i + dir;
+            if (j < 0 || j >= list.length) return;
+            [list[i], list[j]] = [list[j], list[i]];
+            const missing = pl.items.filter(p => !list.includes(p));   // canciones de la lista que ahora no están en la biblioteca
+            pl.items = [...list, ...missing];
+            savePlaylists(); renderAllLists();
+        }
+        let plDragFrom = -1;
+        function plDragStart(ev, i) { plDragFrom = i; ev.dataTransfer.effectAllowed = 'move'; try { ev.dataTransfer.setData('text/plain', String(i)); } catch (e) {} }
+        function plDragOver(ev, i) { if (plDragFrom < 0) return; ev.preventDefault(); document.querySelectorAll('.pl-drop').forEach(x => x.classList.remove('pl-drop')); ev.currentTarget.classList.add('pl-drop'); }
+        function plDragEnd() { plDragFrom = -1; document.querySelectorAll('.pl-drop').forEach(x => x.classList.remove('pl-drop')); }
+        function plDrop(ev, i) {
+            ev.preventDefault();
+            const pl = currentPl(); const from = plDragFrom; plDragEnd();
+            if (!pl || from < 0 || from === i) return;
+            const list = mp3RenderedList.map(t => t.path);
+            const [moved] = list.splice(from, 1);
+            list.splice(i, 0, moved);
+            const missing = pl.items.filter(p => !list.includes(p));
+            pl.items = [...list, ...missing];
+            savePlaylists(); renderAllLists();
+        }
+        // Exportar como .m3u (rutas relativas: guárdalo en la carpeta de tu música y ábrelo con VLC)
+        function exportPlaylistM3u() {
+            const id = mp3Filter && mp3Filter.value;
+            const pl = playlists.find(p => p.id === id) || SMART_LISTS.find(p => p.id === id);
+            if (!pl) return;
+            const tracks = playlistTracks(id);
+            const lines = ['#EXTM3U', `#PLAYLIST:${pl.name}`];
+            tracks.forEach(t => { lines.push(`#EXTINF:${Math.round(t.dur || 0) || -1},${t.artist} - ${t.title}`); lines.push(String(t.path).split('/').slice(1).join('/')); });
+            const blob = new Blob([lines.join('\r\n') + '\r\n'], { type: 'audio/x-mpegurl' });
+            const a = document.createElement('a');
+            a.href = URL.createObjectURL(blob);
+            a.download = pl.name.replace(/[\\/:*?"<>|]+/g, ' ').trim() + '.m3u8';
+            a.click();
+            setTimeout(() => URL.revokeObjectURL(a.href), 3000);
+            showToast('Lista exportada. Guárdala en la carpeta principal de tu música para abrirla con VLC u otro reproductor.', 'info');
+        }
+        // Ventana "Añadir a una lista"
+        let addToPlIds = [];
+        function openAddToPlaylist(ids) {
+            addToPlIds = ids.slice();
+            const n = ids.length;
+            document.getElementById('tags-panel').innerHTML = `
+                <div class="flex items-center justify-between mb-3">
+                    <h3 class="text-base font-bold text-white">＋ Añadir ${n === 1 ? 'la canción' : `${n} canciones`} a una lista</h3>
+                    <button onclick="closeModal('modal-tags')" class="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800">✕</button>
+                </div>
+                <div class="flex gap-2 mb-3">
+                    <input id="new-pl-name" type="text" placeholder="Nueva lista: escribe su nombre" onkeydown="if(event.key==='Enter') addToPlaylist(null)" class="min-w-0 flex-1 bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-cyan-500">
+                    <button onclick="addToPlaylist(null)" class="px-3 rounded-xl bg-emerald-500 text-black text-xs font-extrabold">Crear y añadir</button>
+                </div>
+                <div class="max-h-[50vh] overflow-y-auto space-y-1">${playlists.length ? playlists.map(p => `
+                    <button onclick="addToPlaylist('${p.id}')" class="w-full flex items-center gap-3 p-2 rounded-xl hover:bg-slate-800 text-left">
+                        <div class="w-10 h-10 rounded-lg overflow-hidden shrink-0">${coverHTML((playlistTracks(p.id).find(t => t.coverUrl) || {}).coverUrl)}</div>
+                        <div class="min-w-0"><p class="text-sm font-bold text-white truncate">${escapeHTML(p.name)}</p><p class="text-[11px] text-slate-400">${p.items.length} canciones</p></div>
+                    </button>`).join('') : `<p class="text-xs text-slate-500 p-2">Aún no tienes listas. Escribe un nombre arriba para crear la primera.</p>`}</div>`;
+            openModal('modal-tags');
+            setTimeout(() => { const i = document.getElementById('new-pl-name'); if (i && !playlists.length) i.focus(); }, 50);
+        }
+        function addToPlaylist(id) {
+            const paths = addToPlIds.map(x => (mp3Tracks.find(t => t.id === x) || {}).path).filter(Boolean);
+            let pl;
+            if (id) pl = playlists.find(p => p.id === id);
+            else {
+                const name = (document.getElementById('new-pl-name').value || '').trim();
+                if (!name) { showToast('Escribe el nombre de la lista.', 'info'); return; }
+                pl = createPlaylist(name);
+            }
+            if (!pl) return;
+            let added = 0;
+            paths.forEach(p => { if (!pl.items.includes(p)) { pl.items.push(p); added++; } });
+            savePlaylists();
+            closeModal('modal-tags');
+            tagSel.clear();
+            renderAllLists();
+            showToast(added ? `${added} ${added === 1 ? 'canción añadida' : 'canciones añadidas'} a «${pl.name}».` : `Ya estaban en «${pl.name}».`, 'info');
+        }
+        function playlistsGridHTML(desk) {
+            const card = (p, smart) => {
+                const tr = playlistTracks(p.id);
+                const covers = [...new Set(tr.map(t => t.coverUrl).filter(Boolean))].slice(0, 4);
+                const art = covers.length >= 4
+                    ? `<div class="grid grid-cols-2 w-full h-full">${covers.map(c => `<img src="${c}" class="w-full h-full object-cover">`).join('')}</div>`
+                    : covers.length ? coverHTML(covers[0]) : `<div class="w-full h-full flex items-center justify-center text-3xl bg-gradient-to-br ${smart ? 'from-emerald-700 to-slate-900' : 'from-indigo-700 to-slate-900'}">${smart ? p.icon : '🎶'}</div>`;
+                const dur = tr.reduce((a, t) => a + (t.dur || 0), 0);
+                return `<button onclick="openPlaylist('${p.id}')" class="${desk ? 'p-2.5 rounded-xl bg-slate-900/50 hover:bg-slate-800/70 text-left' : 'w-full flex items-center gap-3 p-2 rounded-xl hover:bg-slate-800/60 text-left'}">
+                    <div class="${desk ? 'aspect-square rounded-lg overflow-hidden shadow-xl mb-2' : 'w-12 h-12 rounded-lg overflow-hidden shrink-0'}">${art}</div>
+                    <div class="min-w-0"><p class="text-sm font-bold text-white truncate">${smart ? p.icon + ' ' : ''}${escapeHTML(p.name)}</p>
+                    <p class="text-xs text-slate-400 truncate">${tr.length} ${tr.length === 1 ? 'canción' : 'canciones'}${dur ? ' · ' + fmtDur(dur) : ''}</p></div>
+                </button>`;
+            };
+            const wrap = desk ? 'grid grid-cols-[repeat(auto-fill,minmax(160px,1fr))] gap-4' : 'space-y-1.5';
+            return `<div class="flex items-center gap-2 mb-3">
+                    <button onclick="newPlaylistPrompt()" class="px-4 py-2 rounded-full bg-emerald-500 text-black text-xs font-extrabold">＋ Nueva lista</button>
+                    <span class="text-[11px] text-slate-500">Añade canciones con el botón ＋ de cada canción${desk ? ' o seleccionando varias' : ''}.</span>
+                </div>
+                ${playlists.length ? `<p class="mb-2 text-xs font-bold uppercase tracking-wider text-slate-500">Tus listas</p><div class="${wrap} mb-5">${playlists.map(p => card(p)).join('')}</div>` : ''}
+                <p class="mb-2 text-xs font-bold uppercase tracking-wider text-slate-500">Automáticas</p>
+                <div class="${wrap}">${SMART_LISTS.map(p => card(p, true)).join('')}</div>`;
+        }
+        function plHeaderHTML() {
+            if (!mp3Filter || mp3Filter.type !== 'playlist') return '';
+            const pl = currentPl();
+            const smart = SMART_LISTS.find(p => p.id === mp3Filter.value);
+            return `<div class="flex items-end gap-4 mb-4">
+                <div class="w-24 h-24 sm:w-32 sm:h-32 rounded-xl overflow-hidden shadow-2xl shrink-0">${coverHTML((mp3RenderedList.find(t => t.coverUrl) || {}).coverUrl)}</div>
+                <div class="min-w-0"><p class="text-[11px] font-bold uppercase text-slate-400">${smart ? 'Lista automática' : 'Lista'}</p>
+                <h3 class="text-xl sm:text-3xl font-black text-white leading-tight truncate">${smart ? smart.icon + ' ' : ''}${escapeHTML(mp3Filter.label)}</h3>
+                <div class="mt-2 flex flex-wrap gap-2">
+                    ${pl ? `<button onclick="renamePlaylist()" class="px-3 py-1.5 rounded-full bg-slate-800 text-xs font-bold text-white hover:bg-slate-700">✏️ Renombrar</button>` : ''}
+                    <button onclick="exportPlaylistM3u()" class="px-3 py-1.5 rounded-full bg-slate-800 text-xs font-bold text-white hover:bg-slate-700">⬇ Exportar .m3u</button>
+                    ${pl ? `<button onclick="deletePlaylist()" class="px-3 py-1.5 rounded-full bg-slate-800 text-xs font-bold text-rose-300 hover:bg-slate-700">🗑 Borrar lista</button>` : ''}
+                </div></div>
+            </div>`;
         }
 
         // ---- Reproducción ----
@@ -4908,6 +5225,10 @@
             if (!t.file) { ensureFiles(() => { const j = mp3Queue.findIndex(x => x.path === t.path); mp3Queue = mp3Queue.map(x => mp3Tracks.find(y => y.path === x.path) || x); playLocalTrack(j < 0 ? 0 : j); }); return; }
             pendingLocalResume = null;
             mp3Index = i;
+            // Contador de escuchas (para la lista "Las más escuchadas")
+            t.plays = (t.plays || 0) + 1; t.lastPlayed = Date.now();
+            clearTimeout(window.__libMetaTimer);
+            window.__libMetaTimer = setTimeout(saveLibraryMeta, 3000);
             // Parar la radio si sonaba
             stopMetadataEngine();
             clearTimeout(reconnectTimer);
@@ -5579,17 +5900,43 @@
             }
             return null;
         }
+        const unknownArtist = a => !a || a === 'Artista desconocido' || /^(unknown|desconocido|varios|various)/i.test(a);
         async function lookupSongOnline(title, artist) {
-            const res = await itunesSearch(`${artist} ${title}`, 'song');
+            // Posibles lecturas: el artista que tiene, y si el título es "Título-Artista" o "Artista-Título", las dos
+            const cands = [];
+            if (!unknownArtist(artist)) cands.push({ title, artist });
+            const parts = String(title).split(/\s*[-–]\s*/).filter(Boolean);
+            if (parts.length === 2) { cands.push({ title: parts[0], artist: parts[1] }); cands.push({ title: parts[1], artist: parts[0] }); }
+            if (!cands.length) cands.push({ title, artist: '' });
+            const term = unknownArtist(artist) ? String(title).replace(/[-–_]+/g, ' ') : `${artist} ${title}`;
+            const res = await itunesSearch(term, 'song');
             let best = null;
             res.forEach(x => {
-                const st = similarity(title, x.trackName), sa = similarity(artist, x.artistName);
-                if (st >= 0.6 && sa >= 0.5 && (!best || st + sa > best.sc)) best = { sc: st + sa, x };
+                cands.forEach(c => {
+                    const st = similarity(c.title, x.trackName);
+                    const sa = c.artist ? similarity(c.artist, x.artistName) : similarity(term, x.trackName + ' ' + x.artistName);
+                    if (st >= 0.6 && sa >= 0.5 && (!best || st + sa > best.sc)) best = { sc: st + sa, x };
+                });
             });
             if (!best) return null;
             const x = best.x;
-            return { src: 'Apple Music', name: `${x.trackName} — ${x.artistName}`, year: (x.releaseDate || '').slice(0, 4), genre: x.primaryGenreName || '', art: '', sc: best.sc / 2 };
+            return { src: 'Apple Music', name: `${x.trackName} — ${x.artistName}`, year: (x.releaseDate || '').slice(0, 4), genre: x.primaryGenreName || '',
+                art: x.artworkUrl100 ? x.artworkUrl100.replace(/\/\d+x\d+bb\./, '/600x600bb.') : '', sc: best.sc / 2,
+                fixTitle: x.trackName, fixArtist: x.artistName, fixAlbum: x.collectionName || '' };
         }
+        // ¿Qué corregiría en una canción suelta?
+        function songFixes(t, r) {
+            const ch = {};
+            if (!r.fixTitle) return ch;
+            const badArtist = unknownArtist(t.artist);
+            const titleHasArtist = normTxt(t.title).includes(normTxt(r.fixArtist)) || /\S\s*[-–]\s*\S/.test(t.title) && normTxt(t.title) !== normTxt(r.fixTitle);
+            if (badArtist || !onlineOnlyMissing) { if (t.artist !== r.fixArtist) ch.artist = r.fixArtist; }
+            if ((badArtist || titleHasArtist || !onlineOnlyMissing) && t.title !== r.fixTitle) ch.title = r.fixTitle;
+            const albumMissing = isMissing(t, 'album') || GENERIC_ALBUM.test(t.album || '');
+            if (onlineSongAlbum && r.fixAlbum && albumMissing && (badArtist || !onlineOnlyMissing || t.album === 'Sin álbum')) ch.album = r.fixAlbum;
+            return ch;
+        }
+        let onlineSongAlbum = true;
         function openOnlineTool(list) {
             if (!isDesktop() || !canPickDir) { showToast('Solo disponible en el PC (Chrome o Edge).', 'info'); return; }
             const panel = document.getElementById('tags-panel');
@@ -5601,6 +5948,7 @@
                 </div>
                 <p class="text-xs text-slate-400">${list.length} canciones · ${albums} álbum(es). Se busca en Apple Music y, si no aparece, en MusicBrainz. Antes de guardar verás lo encontrado.</p>
                 <label class="mt-3 flex items-center gap-2 text-xs text-slate-300"><input type="checkbox" id="online-only-missing" checked class="accent-cyan-500"> Solo rellenar lo que falta (no cambiar años, estilos ni carátulas que ya tengan)</label>
+                <label class="mt-2 flex items-center gap-2 text-xs text-slate-300"><input type="checkbox" id="online-song-album" checked class="accent-cyan-500"> En canciones sueltas sin artista o sin álbum: corregir título y artista, y poner el álbum y la carátula del disco</label>
                 <p class="mt-2 text-[11px] text-slate-500">Apple solo deja hacer unas 20 búsquedas por minuto: con muchos álbumes tardará un rato (unos ${Math.max(1, Math.ceil(albums * 3.3 / 60))} min como máximo). Puedes pararlo cuando quieras y guardar lo encontrado.</p>
                 <div class="mt-4 flex gap-2">
                     <button onclick="closeModal('modal-tags')" class="flex-1 py-2.5 rounded-xl bg-slate-800 text-slate-300 text-sm font-semibold">Cancelar</button>
@@ -5613,19 +5961,20 @@
         let onlineList = [];
         async function runOnlineLookup() {
             onlineOnlyMissing = document.getElementById('online-only-missing').checked;
+            const sa = document.getElementById('online-song-album'); onlineSongAlbum = sa ? sa.checked : true;
             onlineStop = false;
             onlineRows = [];
             // Agrupar por álbum; los "Varios"/"Sin álbum" se buscan canción a canción (sin carátula)
             const groups = new Map();
             onlineList.forEach(t => {
-                const generic = GENERIC_ALBUM.test(t.album || '') || t.album === 'Sin álbum';
+                const generic = GENERIC_ALBUM.test(t.album || '') || t.album === 'Sin álbum' || unknownArtist(t.artist) || unknownArtist(t.albumArtist) && t.albumArtist !== 'Varios artistas';
                 const k = generic ? 'song:' + t.id : t.albumKey;
                 if (!groups.has(k)) groups.set(k, { generic, tracks: [] });
                 groups.get(k).tracks.push(t);
             });
             const needs = g => {
                 if (!onlineOnlyMissing) return true;
-                return g.tracks.some(t => !t.year || !t.genre) || (!g.generic && !albumCovers[g.tracks[0].albumKey]);
+                return g.tracks.some(t => !t.year || !t.genre || unknownArtist(t.artist) || /\S\s*[-–]\s*\S/.test(t.title)) || (!g.generic && !albumCovers[g.tracks[0].albumKey]);
             };
             const todo = [...groups.values()].filter(needs);
             const panel = document.getElementById('tags-panel');
@@ -5665,7 +6014,7 @@
                         <td class="p-2 text-center"><input type="checkbox" class="online-cb" ${row.on ? 'checked' : ''} onchange="onlineRows[${i}].on=this.checked"></td>
                         <td class="p-2"><div class="w-12 h-12 rounded overflow-hidden bg-slate-950">${r.art ? `<img src="${escapeHTML(r.art)}" class="w-full h-full object-cover" loading="lazy" onerror="this.remove()">` : ''}</div></td>
                         <td class="p-2 text-white">${escapeHTML(row.g.generic ? t0.title : t0.album)}<div class="text-[10px] text-slate-500">${escapeHTML(row.g.generic ? t0.artist : t0.albumArtist)} · ${row.g.tracks.length} canc.${t0.year ? ' · ' + t0.year : ''}${t0.genre ? ' · ' + escapeHTML(t0.genre) : ''}</div></td>
-                        <td class="p-2 text-slate-300">${escapeHTML(r.name)}<div class="text-[10px] text-slate-500">${r.src}</div></td>
+                        <td class="p-2 text-slate-300">${escapeHTML(r.name)}<div class="text-[10px] text-slate-500">${r.src}</div>${(() => { const fx = row.g.generic ? songFixes(t0, r) : {}; const l = Object.entries(fx).map(([k, v]) => `${({ title: 'título', artist: 'artista', album: 'álbum' })[k]}: ${escapeHTML(v)}`); return l.length ? `<div class="text-[10px] text-emerald-300">Corrige ${l.join(' · ')}</div>` : ''; })()}</td>
                         <td class="p-2 text-center text-white">${escapeHTML(r.year || '')}</td>
                         <td class="p-2 text-white">${escapeHTML(r.genre || '')}</td></tr>`;
                     }).join('')}</tbody></table>
@@ -5680,7 +6029,9 @@
             onlineRows.filter(x => x.on).forEach(({ g, r }) => {
                 const pic = !g.generic && r.art && (!onlineOnlyMissing || !albumCovers[g.tracks[0].albumKey]) ? { url: r.art } : undefined;
                 g.tracks.forEach(t => {
-                    const ch = {};
+                    const ch = g.generic ? songFixes(t, r) : {};
+                    // Canción suelta que pasa a tener su álbum: también su carátula
+                    if (g.generic && ch.album && r.art) ch.picture = { url: r.art };
                     if (r.year && (!onlineOnlyMissing || !t.year)) ch.year = r.year;
                     if (r.genre && (!onlineOnlyMissing || !t.genre)) ch.genre = r.genre;
                     if (pic) ch.picture = pic;     // mismo objeto: la imagen se descarga una sola vez por álbum
