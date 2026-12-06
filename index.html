@@ -5920,9 +5920,75 @@
             });
             if (!best) return null;
             const x = best.x;
-            return { src: 'Apple Music', name: `${x.trackName} — ${x.artistName}`, year: (x.releaseDate || '').slice(0, 4), genre: x.primaryGenreName || '',
-                art: x.artworkUrl100 ? x.artworkUrl100.replace(/\/\d+x\d+bb\./, '/600x600bb.') : '', sc: best.sc / 2,
-                fixTitle: x.trackName, fixArtist: x.artistName, fixAlbum: x.collectionName || '' };
+            // Todos los discos donde sale esta misma canción (original, recopilatorios, reediciones…)
+            const seen = new Set(), releases = [];
+            res.forEach(y => {
+                if (!y.collectionName || seen.has(y.collectionId || y.collectionName)) return;
+                if (similarity(x.trackName, y.trackName) < 0.6 || similarity(x.artistName, y.artistName) < 0.5) return;
+                seen.add(y.collectionId || y.collectionName);
+                releases.push(itRelease(y));
+            });
+            const years = releases.map(r => parseInt(r.year, 10)).filter(Boolean);
+            const origYear = years.length ? String(Math.min(...years)) : (x.releaseDate || '').slice(0, 4);
+            releases.sort((a, b) => (parseInt(a.year, 10) || 9999) - (parseInt(b.year, 10) || 9999));
+            const orig = releases.find(r => !r.comp) || releases[0];
+            if (orig) orig.original = true;
+            return { src: 'Apple Music', name: `${x.trackName} — ${x.artistName}`, year: origYear, genre: x.primaryGenreName || '',
+                art: orig ? orig.art : '', sc: best.sc / 2, fixTitle: x.trackName, fixArtist: x.artistName, releases, choice: orig ? releases.indexOf(orig) : -1 };
+        }
+        const itRelease = y => ({
+            id: y.collectionId, name: y.collectionName, artist: y.collectionArtistName || y.artistName,
+            comp: /^(varios|various|v\.?a\.?)\b/i.test(y.collectionArtistName || '') || !!y.collectionArtistName && similarity(y.collectionArtistName, y.artistName) < 0.5,
+            year: (y.releaseDate || '').slice(0, 4), art: y.artworkUrl100 ? y.artworkUrl100.replace(/\/\d+x\d+bb\./, '/600x600bb.') : '',
+            track: y.trackNumber || 0, disc: y.discNumber || 0
+        });
+        // Quitar coletillas: "(Remastered)", "(Deluxe Edition)", "(Bonus Tracks Version)", " - 2011 Remaster"…
+        let onlineCleanAlbum = true;
+        const cleanAlbumName = n => !onlineCleanAlbum ? n : String(n || '')
+            .replace(/\s*[\(\[][^\)\]]*\b(remaster(ed)?|remasterizad[oa]|deluxe|bonus|edition|edici[oó]n|version|versi[oó]n|anniversary|aniversario|expanded|ampliad[oa]|mono|stereo|est[eé]reo)\b[^\)\]]*[\)\]]/gi, '')
+            .replace(/\s+[-–]\s+(\d{4}\s+)?(remaster(ed)?|remasterizad[oa])(\s+\d{4})?(\s+version)?$/i, '').trim();
+        // Contexto de la carpeta: ".../Las 101 Mejores Canciones (CD 3)/..." -> "Las 101 Mejores Canciones"
+        function folderAlbumContext(t) {
+            const info = parsePathInfo(t.path);
+            const cand = [];
+            if (t.album && !GENERIC_ALBUM.test(t.album) && t.album !== 'Sin álbum') cand.push(t.album.replace(/[\s\-\[(]+(cd|disc|disco)\s*\d+[\])]?\s*$/i, '').trim());
+            if (info.album && !GENERIC_ALBUM.test(info.album)) cand.push(info.album);
+            return [...new Set(cand.filter(Boolean))];
+        }
+        // Buscar el recopilatorio de la carpeta en Apple y comprobar que la canción está dentro
+        const compCache = new Map(), compTracksCache = new Map();
+        async function itunesAlbumTracks(id) {
+            if (compTracksCache.has(id)) return compTracksCache.get(id);
+            const wait = 3200 - (Date.now() - lastItunes); if (wait > 0) await sleep(wait);
+            lastItunes = Date.now();
+            let list = [];
+            try { const r = await fetch(`https://itunes.apple.com/lookup?id=${id}&entity=song&limit=200&country=es`); if (r.ok) list = ((await r.json()).results || []).filter(x => x.wrapperType === 'track'); } catch (e) {}
+            compTracksCache.set(id, list);
+            return list;
+        }
+        async function findFolderRelease(t, r) {
+            const ctx = folderAlbumContext(t);
+            if (!ctx.length) return -1;
+            // 1) ¿Alguno de los discos ya encontrados se llama como la carpeta?
+            for (const c of ctx) {
+                const i = r.releases.findIndex(rel => similarity(c, cleanAlbumName(rel.name)) >= 0.6 || similarity(c, rel.name) >= 0.6);
+                if (i >= 0) { r.releases[i].folder = true; return i; }
+            }
+            // 2) Buscar el disco por el nombre de la carpeta y mirar si trae la canción
+            for (const c of ctx) {
+                if (!compCache.has(c)) compCache.set(c, (await itunesSearch(c, 'album')).filter(a => similarity(c, a.collectionName) >= 0.6).slice(0, 2));
+                for (const a of compCache.get(c)) {
+                    const tracks = await itunesAlbumTracks(a.collectionId);
+                    const hit = tracks.find(y => similarity(r.fixTitle, y.trackName) >= 0.6 && similarity(r.fixArtist, y.artistName) >= 0.5);
+                    if (hit) {
+                        const rel = itRelease({ ...hit, collectionArtistName: a.artistName, artworkUrl100: a.artworkUrl100 || hit.artworkUrl100 });
+                        rel.folder = true;
+                        r.releases.unshift(rel);
+                        return 0;
+                    }
+                }
+            }
+            return -1;
         }
         // ¿Qué corregiría en una canción suelta?
         function songFixes(t, r) {
@@ -5932,8 +5998,18 @@
             const titleHasArtist = normTxt(t.title).includes(normTxt(r.fixArtist)) || /\S\s*[-–]\s*\S/.test(t.title) && normTxt(t.title) !== normTxt(r.fixTitle);
             if (badArtist || !onlineOnlyMissing) { if (t.artist !== r.fixArtist) ch.artist = r.fixArtist; }
             if ((badArtist || titleHasArtist || !onlineOnlyMissing) && t.title !== r.fixTitle) ch.title = r.fixTitle;
-            const albumMissing = isMissing(t, 'album') || GENERIC_ALBUM.test(t.album || '');
-            if (onlineSongAlbum && r.fixAlbum && albumMissing && (badArtist || !onlineOnlyMissing || t.album === 'Sin álbum')) ch.album = r.fixAlbum;
+            const rel = r.releases && r.choice >= 0 ? r.releases[r.choice] : null;
+            const albumMissing = isMissing(t, 'album') || GENERIC_ALBUM.test(t.album || '') || t.albumArtist === 'Varios artistas' && !t.aaTag;
+            if (onlineSongAlbum && rel && (albumMissing || rel.folder || !onlineOnlyMissing)) {
+                const name = cleanAlbumName(rel.name);
+                if (name.trim().toLowerCase() !== String(t.album || '').trim().toLowerCase()) ch.album = name;
+                if (rel.comp) { if (t.albumArtist !== 'Varios artistas' || !t.aaTag) ch.albumArtist = 'Varios artistas'; }
+                else if (ch.album && t.aaTag && t.albumArtist !== (ch.artist || t.artist)) ch.albumArtist = '';
+                if (ch.album || rel.folder) {
+                    if (rel.track && rel.track !== t.trackNo) ch.track = String(rel.track);
+                    if (rel.disc > 1 && rel.disc !== t.discNo) ch.disc = String(rel.disc);
+                }
+            }
             return ch;
         }
         let onlineSongAlbum = true;
@@ -5948,7 +6024,9 @@
                 </div>
                 <p class="text-xs text-slate-400">${list.length} canciones · ${albums} álbum(es). Se busca en Apple Music y, si no aparece, en MusicBrainz. Antes de guardar verás lo encontrado.</p>
                 <label class="mt-3 flex items-center gap-2 text-xs text-slate-300"><input type="checkbox" id="online-only-missing" checked class="accent-cyan-500"> Solo rellenar lo que falta (no cambiar años, estilos ni carátulas que ya tengan)</label>
-                <label class="mt-2 flex items-center gap-2 text-xs text-slate-300"><input type="checkbox" id="online-song-album" checked class="accent-cyan-500"> En canciones sueltas sin artista o sin álbum: corregir título y artista, y poner el álbum y la carátula del disco</label>
+                <label class="mt-2 flex items-center gap-2 text-xs text-slate-300"><input type="checkbox" id="online-song-album" checked class="accent-cyan-500"> En canciones sueltas y recopilatorios: corregir título y artista, y poner el álbum (el recopilatorio de la carpeta si existe; si no, el original) y su carátula</label>
+                <label class="mt-2 flex items-center gap-2 text-xs text-slate-300"><input type="checkbox" id="online-clean-album" checked class="accent-cyan-500"> Quitar coletillas del álbum como «(Remastered)», «(Deluxe Edition)» o «(Bonus Tracks Version)»</label>
+                <p class="mt-2 text-[11px] text-slate-500">El año siempre es el de la canción original, aunque esté en un recopilatorio.</p>
                 <p class="mt-2 text-[11px] text-slate-500">Apple solo deja hacer unas 20 búsquedas por minuto: con muchos álbumes tardará un rato (unos ${Math.max(1, Math.ceil(albums * 3.3 / 60))} min como máximo). Puedes pararlo cuando quieras y guardar lo encontrado.</p>
                 <div class="mt-4 flex gap-2">
                     <button onclick="closeModal('modal-tags')" class="flex-1 py-2.5 rounded-xl bg-slate-800 text-slate-300 text-sm font-semibold">Cancelar</button>
@@ -5962,12 +6040,13 @@
         async function runOnlineLookup() {
             onlineOnlyMissing = document.getElementById('online-only-missing').checked;
             const sa = document.getElementById('online-song-album'); onlineSongAlbum = sa ? sa.checked : true;
+            const ca = document.getElementById('online-clean-album'); onlineCleanAlbum = ca ? ca.checked : true;
             onlineStop = false;
             onlineRows = [];
             // Agrupar por álbum; los "Varios"/"Sin álbum" se buscan canción a canción (sin carátula)
             const groups = new Map();
             onlineList.forEach(t => {
-                const generic = GENERIC_ALBUM.test(t.album || '') || t.album === 'Sin álbum' || unknownArtist(t.artist) || unknownArtist(t.albumArtist) && t.albumArtist !== 'Varios artistas';
+                const generic = GENERIC_ALBUM.test(t.album || '') || t.album === 'Sin álbum' || unknownArtist(t.artist) || t.albumArtist === 'Varios artistas' || unknownArtist(t.albumArtist);
                 const k = generic ? 'song:' + t.id : t.albumKey;
                 if (!groups.has(k)) groups.set(k, { generic, tracks: [] });
                 groups.get(k).tracks.push(t);
@@ -5987,6 +6066,10 @@
                     <button onclick="onlineStop=true" class="mt-4 w-full py-2 rounded-xl bg-slate-800 text-xs font-bold text-white">Parar y revisar lo encontrado</button>`;
                 const artist = g.generic ? t0.artist : (t0.albumArtist === 'Varios artistas' ? '' : t0.albumArtist);
                 const r = g.generic ? await lookupSongOnline(t0.title, t0.artist) : await lookupAlbumOnline(t0.album, artist || t0.artist);
+                if (r && g.generic && r.releases && onlineSongAlbum) {
+                    const fi = await findFolderRelease(t0, r);     // el recopilatorio de tu carpeta, si existe
+                    if (fi >= 0) r.choice = fi;
+                }
                 if (r && (r.year || r.genre || r.art)) onlineRows.push({ g, r, on: r.sc >= 0.75 });
             }
             showOnlineResults();
@@ -6007,14 +6090,17 @@
                 <div class="max-h-[58vh] overflow-y-auto rounded-xl border border-slate-800">
                     <table class="w-full text-xs"><thead class="sticky top-0 bg-slate-900 text-slate-500 text-[10px] uppercase"><tr>
                         <th class="p-2"><input type="checkbox" onchange="onlineRows.forEach(r=>r.on=this.checked); document.querySelectorAll('.online-cb').forEach(c=>c.checked=this.checked)"></th>
-                        <th class="p-2"></th><th class="p-2 text-left">Tu música</th><th class="p-2 text-left">Encontrado</th><th class="p-2">Año</th><th class="p-2 text-left">Estilo</th></tr></thead>
+                        <th class="p-2"></th><th class="p-2 text-left">Tu música</th><th class="p-2 text-left">Encontrado</th><th class="p-2 text-left w-[260px]">Álbum</th><th class="p-2">Año</th><th class="p-2 text-left">Estilo</th></tr></thead>
                     <tbody>${onlineRows.map((row, i) => {
                         const t0 = row.g.tracks[0], r = row.r;
                         return `<tr class="border-t border-slate-800">
                         <td class="p-2 text-center"><input type="checkbox" class="online-cb" ${row.on ? 'checked' : ''} onchange="onlineRows[${i}].on=this.checked"></td>
-                        <td class="p-2"><div class="w-12 h-12 rounded overflow-hidden bg-slate-950">${r.art ? `<img src="${escapeHTML(r.art)}" class="w-full h-full object-cover" loading="lazy" onerror="this.remove()">` : ''}</div></td>
+                        <td class="p-2"><div class="w-12 h-12 rounded overflow-hidden bg-slate-950">${(r.releases && r.choice >= 0 ? r.releases[r.choice].art : (r.releases ? '' : r.art)) ? `<img src="${escapeHTML(r.releases && r.choice >= 0 ? r.releases[r.choice].art : r.art)}" class="w-full h-full object-cover" loading="lazy" onerror="this.remove()">` : ''}</div></td>
                         <td class="p-2 text-white">${escapeHTML(row.g.generic ? t0.title : t0.album)}<div class="text-[10px] text-slate-500">${escapeHTML(row.g.generic ? t0.artist : t0.albumArtist)} · ${row.g.tracks.length} canc.${t0.year ? ' · ' + t0.year : ''}${t0.genre ? ' · ' + escapeHTML(t0.genre) : ''}</div></td>
-                        <td class="p-2 text-slate-300">${escapeHTML(r.name)}<div class="text-[10px] text-slate-500">${r.src}</div>${(() => { const fx = row.g.generic ? songFixes(t0, r) : {}; const l = Object.entries(fx).map(([k, v]) => `${({ title: 'título', artist: 'artista', album: 'álbum' })[k]}: ${escapeHTML(v)}`); return l.length ? `<div class="text-[10px] text-emerald-300">Corrige ${l.join(' · ')}</div>` : ''; })()}</td>
+                        <td class="p-2 text-slate-300">${escapeHTML(r.name)}<div class="text-[10px] text-slate-500">${r.src}</div>${(() => { const fx = row.g.generic ? songFixes(t0, r) : {}; const l = Object.entries(fx).filter(([k]) => k !== 'albumArtist').map(([k, v]) => `${({ title: 'título', artist: 'artista', album: 'álbum', track: 'pista', disc: 'disco' })[k]}: ${escapeHTML(v)}`); return l.length ? `<div class="text-[10px] text-emerald-300">Corrige ${l.join(' · ')}</div>` : ''; })()}</td>
+                        <td class="p-2 w-[260px] min-w-[220px]">${row.g.generic && r.releases && r.releases.length && onlineSongAlbum ? `<select onchange="onlineRows[${i}].r.choice=+this.value; showOnlineResults()" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-1.5 py-1 text-[11px] text-white">
+                            ${r.releases.map((rel, k) => `<option value="${k}" ${r.choice === k ? 'selected' : ''}>${rel.folder ? '📁 ' : rel.original ? '💿 ' : rel.comp ? '📀 ' : ''}${escapeHTML(cleanAlbumName(rel.name))}${rel.year ? ` (${rel.year})` : ''}${rel.folder ? ' · tu carpeta' : rel.original ? ' · original' : rel.comp ? ' · recopilatorio' : ''}</option>`).join('')}
+                            <option value="-1" ${r.choice === -1 ? 'selected' : ''}>No cambiar el álbum</option></select>` : `<span class="text-slate-500 text-[11px]">${row.g.generic ? '' : escapeHTML(row.g.tracks[0].album)}</span>`}</td>
                         <td class="p-2 text-center text-white">${escapeHTML(r.year || '')}</td>
                         <td class="p-2 text-white">${escapeHTML(r.genre || '')}</td></tr>`;
                     }).join('')}</tbody></table>
@@ -6024,14 +6110,17 @@
                     <button onclick="saveOnlineResults()" class="flex-1 py-2.5 rounded-xl bg-cyan-500 text-slate-950 text-sm font-extrabold">Guardar las marcadas</button>
                 </div>`;
         }
+        const picCache = {};
+        const picFor = url => picCache[url] || (picCache[url] = { url });   // misma carátula = se descarga una vez
         function saveOnlineResults() {
             const items = [];
             onlineRows.filter(x => x.on).forEach(({ g, r }) => {
                 const pic = !g.generic && r.art && (!onlineOnlyMissing || !albumCovers[g.tracks[0].albumKey]) ? { url: r.art } : undefined;
                 g.tracks.forEach(t => {
                     const ch = g.generic ? songFixes(t, r) : {};
-                    // Canción suelta que pasa a tener su álbum: también su carátula
-                    if (g.generic && ch.album && r.art) ch.picture = { url: r.art };
+                    // Canción que pasa a tener su álbum (original o recopilatorio): también su carátula
+                    const rel = g.generic && r.releases && r.choice >= 0 ? r.releases[r.choice] : null;
+                    if (rel && rel.art && (ch.album || rel.folder) && (!onlineOnlyMissing || ch.album || !albumCovers[t.albumKey])) ch.picture = picFor(rel.art);
                     if (r.year && (!onlineOnlyMissing || !t.year)) ch.year = r.year;
                     if (r.genre && (!onlineOnlyMissing || !t.genre)) ch.genre = r.genre;
                     if (pic) ch.picture = pic;     // mismo objeto: la imagen se descarga una sola vez por álbum
