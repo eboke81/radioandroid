@@ -111,6 +111,7 @@
         body.desktop #header-top { max-width: none; flex-direction: row-reverse; justify-content: space-between; }
         body.desktop #search-wrap { max-width: 420px; margin: -44px 0 0 0; }
         body.desktop #btn-mp3 { display: none !important; }
+        body.desktop .mp3-sticky { position: sticky; top: var(--hdr-h, 64px); z-index: 20; background: #070b14; margin: 0 -28px; padding: 10px 28px 0; box-shadow: 0 10px 14px -12px rgba(0,0,0,.8); }
         body.desktop main { max-width: none !important; padding: 20px 28px 130px !important; }
         body.desktop #list-title { font-size: 26px; font-weight: 900; text-transform: none; letter-spacing: -0.02em; color: #fff; }
         body.desktop #station-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(168px, 1fr)); gap: 18px; }
@@ -4688,6 +4689,14 @@
             } else {
                 html += tracksHTML(visibleTracks());
             }
+            // PC: la cabecera (botones, pestañas, barra de edición y nombres de columna) se queda fija al bajar
+            if (desk && html.includes('<!--STICKY-END-->')) {
+                const end = html.indexOf('<!--STICKY-END-->');
+                const start = mp3Filter ? html.indexOf('<!--STICKY-START-->') : 0;
+                html = html.slice(0, start) + '<div class="mp3-sticky">' + html.slice(start, end).replace('<!--STICKY-START-->', '') + '</div>' + html.slice(end);
+                const hdr = document.getElementById('app-header');
+                if (hdr) document.documentElement.style.setProperty('--hdr-h', hdr.offsetHeight + 'px');
+            }
             box.innerHTML = html;
         }
 
@@ -4746,7 +4755,7 @@
                 const on = mp3Sort.key === key;
                 return `<button onclick="setMp3Sort('${key}', true)" class="flex items-center gap-1 ${right ? 'justify-end' : ''} text-left uppercase tracking-wider hover:text-white ${on ? 'text-white' : ''}">${label}${on ? `<span class="text-cyan-400">${mp3Sort.dir === 1 ? '▲' : '▼'}</span>` : ''}</button>`;
             };
-            return `
+            return `<!--STICKY-START-->
                 <div class="flex gap-2 mb-3 items-center">
                     <button onclick="playMp3List(false)" class="px-4 py-2 rounded-full bg-emerald-500 text-black text-xs font-extrabold hover:scale-[1.03]">▶ Reproducir</button>
                     <button onclick="playMp3List(true)" class="px-4 py-2 rounded-full bg-slate-800 text-white text-xs font-bold hover:bg-slate-700">🔀 Aleatorio</button>
@@ -4768,7 +4777,7 @@
                 <div class="grid gap-3 px-2 pb-2 mb-1 border-b border-slate-800 text-[10px] font-bold text-slate-500" style="${MP3_COLS}">
                     <span class="text-right">#</span><span></span>
                     ${head('title', 'Título')}${head('artist', 'Artista')}${head('album', 'Álbum')}${head('genre', 'Estilo')}${head('year', 'Año')}${head('dur', '⏱', true)}<span></span>
-                </div>
+                </div><!--STICKY-END-->
                 <div>` + shown.map((t, i) => `
                     <div role="button" onclick="${tagMode ? `tagToggleRow('${t.id}')` : `playMp3At(${i})`}" class="group w-full grid gap-3 items-center px-2 py-1.5 rounded-lg text-left text-xs cursor-pointer ${tagMode && tagSel.has(t.id) ? 'bg-cyan-500/15' : t.id === curId ? 'bg-slate-800/90' : 'hover:bg-slate-800/50'}" style="${MP3_COLS}">
                         ${tagMode ? `<span class="text-right"><input type="checkbox" ${tagSel.has(t.id) ? 'checked' : ''} class="accent-cyan-500 pointer-events-none"></span>` : `<span class="text-right tabular-nums ${t.id === curId ? 'text-emerald-400' : 'text-slate-500'}">${t.id === curId ? '♫' : (t.trackNo || '')}</span>`}
