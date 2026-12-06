@@ -5863,12 +5863,14 @@
         async function itunesSearch(term, entity) {
             const wait = 3200 - (Date.now() - lastItunes); if (wait > 0) await sleep(wait);
             lastItunes = Date.now();
+            onlineStats.calls++;
             try {
-                const r = await fetch(`https://itunes.apple.com/search?term=${encodeURIComponent(term)}&media=music&entity=${entity}&limit=10&country=es`);
-                if (!r.ok) return [];
+                const r = await fetch(`https://itunes.apple.com/search?term=${encodeURIComponent(term)}&media=music&entity=${entity}&limit=${entity === 'album' ? 15 : 25}&country=es`);
+                if (!r.ok) { onlineStats.errors++; onlineStats.lastError = 'HTTP ' + r.status; if (r.status === 403 || r.status === 429) await sleep(20000); return []; }
                 return (await r.json()).results || [];
-            } catch (e) { return []; }
+            } catch (e) { onlineStats.errors++; onlineStats.lastError = e && e.message || 'sin conexión'; return []; }
         }
+        const onlineStats = { calls: 0, errors: 0, lastError: '' };
         async function mbSearch(album, artist) {
             const wait = 1200 - (Date.now() - lastMb); if (wait > 0) await sleep(wait);
             lastMb = Date.now();
@@ -6047,6 +6049,8 @@
             onlineStop = false;
             onlineRows = [];
             pendingSongs = [];
+            folderTried.clear();
+            Object.assign(onlineStats, { calls: 0, errors: 0, lastError: '' });
             // Agrupar por álbum; los "Varios"/"Sin álbum" se buscan canción a canción (sin carátula)
             const groups = new Map();
             onlineList.forEach(t => {
@@ -6072,7 +6076,8 @@
                 let r = null;
                 if (g.generic) {
                     const fk = folderKeyOf(t0);
-                    // Si ya conocemos el disco de esta carpeta, buscar la canción dentro (sin gastar búsquedas)
+                    // Primero: averiguar qué disco es la carpeta (banda sonora, recopilatorio…) y buscar la canción dentro
+                    if (onlineSongAlbum) await discoverFolderAlbum(fk, t0);
                     if (folderAlbums.has(fk)) r = matchInFolderAlbum(t0, folderAlbums.get(fk));
                     if (!r) r = await lookupSongOnline(t0.title, t0.artist);
                     if (!r) r = await lookupSongWithAlbum(t0);          // probar con el título + el álbum de la carpeta
@@ -6082,7 +6087,11 @@
                     }
                     if (r) await rememberFolderAlbum(t0, r);
                     else pendingSongs.push(g);
-                } else r = await lookupAlbumOnline(t0.album, artist || t0.artist);
+                } else {
+                    r = await lookupAlbumOnline(t0.album, artist || t0.artist);
+                    // Si el álbum no aparece así, probar canción a canción (y con el disco de la carpeta)
+                    if (!r) { g.tracks.forEach(t => todo.push({ generic: true, tracks: [t] })); continue; }
+                }
                 if (r && (r.year || r.genre || r.art)) onlineRows.push({ g, r, on: r.sc >= 0.75 });
             }
             // Segunda vuelta: las que no salieron, buscarlas dentro del disco que ya se ha encontrado para su carpeta
@@ -6098,6 +6107,59 @@
         const folderAlbums = new Map();   // carpeta+álbum -> { rel, tracks }
         let pendingSongs = [];
         const folderKeyOf = t => dirOf(t.path) + '|' + normTxt(t.album);
+        const folderTried = new Set();
+        const cleanTitle = t => String(t || '').replace(/\.\w{2,4}$/, '');
+        // Busca el disco de una carpeta por su nombre y elige el que más canciones de la carpeta contiene
+        async function discoverFolderAlbum(fk, t0) {
+            if (folderAlbums.has(fk) || folderTried.has(fk)) return;
+            folderTried.add(fk);
+            const ctx = folderAlbumContext(t0);
+            if (!ctx.length) return;
+            const mine = mp3Tracks.filter(t => folderKeyOf(t) === fk);
+            const hitsIn = tr => mine.filter(t => tr.some(y => similarity(cleanTitle(t.title), y.trackName) >= 0.6)).length;
+            let best = null;
+            const albums = (await itunesSearch(ctx[0], 'album'))
+                .filter(a => similarity(ctx[0], a.collectionName) >= 0.6 || similarity(ctx[0], cleanAlbumName(a.collectionName)) >= 0.6).slice(0, 3);
+            for (const a of albums) {
+                const tr = await itunesAlbumTracks(a.collectionId);
+                const hits = hitsIn(tr);
+                if (hits && (!best || hits > best.hits)) best = { hits, tracks: tr, rel: {
+                    id: a.collectionId, name: a.collectionName, artist: a.artistName, comp: /^(varios|various)/i.test(a.artistName || ''),
+                    year: (a.releaseDate || '').slice(0, 4), art: a.artworkUrl100 ? a.artworkUrl100.replace(/\/\d+x\d+bb\./, '/600x600bb.') : '' } };
+            }
+            // Si Apple no lo tiene, probar en MusicBrainz
+            if (!best || best.hits < Math.min(2, mine.length)) {
+                const mb = await mbFolderAlbum(ctx[0], hitsIn);
+                if (mb && (!best || mb.hits > best.hits)) best = mb;
+            }
+            if (best && best.hits >= Math.max(1, Math.ceil(mine.length * 0.25))) folderAlbums.set(fk, { rel: best.rel, tracks: best.tracks, src: best.src || 'Apple Music' });
+        }
+        async function mbGet(url) {
+            const wait = 1200 - (Date.now() - lastMb); if (wait > 0) await sleep(wait);
+            lastMb = Date.now();
+            try { const r = await fetch(url); return r.ok ? await r.json() : null; } catch (e) { return null; }
+        }
+        async function mbFolderAlbum(name, hitsIn) {
+            const q = `release:"${name.replace(/"/g, '')}"`;
+            const res = await mbGet(`https://musicbrainz.org/ws/2/release/?query=${encodeURIComponent(q)}&fmt=json&limit=8`);
+            const cands = ((res && res.releases) || []).filter(r => similarity(name, r.title) >= 0.6).slice(0, 3);
+            let best = null;
+            for (const c of cands) {
+                const rel = await mbGet(`https://musicbrainz.org/ws/2/release/${c.id}?inc=recordings+artist-credits&fmt=json`);
+                if (!rel || !rel.media) continue;
+                const tracks = [];
+                rel.media.forEach(m => (m.tracks || []).forEach(t => tracks.push({
+                    trackName: t.title, artistName: (t['artist-credit'] || rel['artist-credit'] || []).map(a => a.name + (a.joinphrase || '')).join('').trim(),
+                    trackNumber: t.position || parseInt(t.number, 10) || 0, discNumber: m.position || 1, releaseDate: rel.date || '', primaryGenreName: ''
+                })));
+                const hits = hitsIn(tracks);
+                const ac = (rel['artist-credit'] || []).map(a => a.name).join(' ');
+                if (hits && (!best || hits > best.hits)) best = { hits, tracks, src: 'MusicBrainz', rel: {
+                    id: null, name: rel.title, artist: ac, comp: /various|varios/i.test(ac), year: (rel.date || '').slice(0, 4),
+                    art: `https://coverartarchive.org/release/${rel.id}/front-500` } };
+            }
+            return best;
+        }
         async function rememberFolderAlbum(t, r) {
             const fk = folderKeyOf(t);
             if (folderAlbums.has(fk) || !r.releases || r.choice < 0) return;
@@ -6130,7 +6192,7 @@
             if (!y) return null;
             const rel = { ...fa.rel, track: y.trackNumber || 0, disc: y.discNumber || 0, folder: true };
             return {
-                src: how === 'number' ? 'Apple Music · por el nº de pista (revísalo)' : 'Apple Music · disco de tu carpeta',
+                src: `${fa.src || 'Apple Music'} · ${how === 'number' ? 'por el nº de pista (revísalo)' : 'disco de tu carpeta'}`,
                 name: `${y.trackName} — ${y.artistName}`, year: (y.releaseDate || fa.rel.year || '').slice(0, 4), genre: y.primaryGenreName || '',
                 art: rel.art, sc: how === 'number' ? 0.6 : 0.85, fixTitle: y.trackName, fixArtist: y.artistName, trustArtist: how === 'title',
                 releases: [rel], choice: 0, fromFolder: true
@@ -6151,6 +6213,7 @@
             const panel = document.getElementById('tags-panel');
             if (!onlineRows.length) {
                 panel.innerHTML = `<h3 class="text-base font-bold text-white mb-2">🌐 Sin resultados</h3><p class="text-xs text-slate-400">No se ha encontrado nada que añadir.</p>
+                    ${onlineStats.errors ? `<p class="mt-2 text-xs text-amber-300">Apple no respondió en ${onlineStats.errors} de ${onlineStats.calls} búsquedas (${escapeHTML(onlineStats.lastError)}). Suele ser porque se han hecho demasiadas seguidas: espera un par de minutos y vuelve a intentarlo.</p>` : `<p class="mt-2 text-[11px] text-slate-500">Se hicieron ${onlineStats.calls} búsquedas en Apple sin coincidencias${onlineSongAlbum ? ' (también se buscó el disco de cada carpeta)' : ''}.</p>`}
                     <button onclick="closeModal('modal-tags')" class="mt-4 w-full py-2.5 rounded-xl bg-slate-800 text-white text-sm font-bold">Cerrar</button>`;
                 return;
             }
