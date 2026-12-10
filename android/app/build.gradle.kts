@@ -16,12 +16,19 @@ android {
         versionName = "1.0.$versionCode"
     }
 
+    // La clave de firma NO está en el repositorio: GitHub la escribe desde los "secrets"
+    // (KEYSTORE_BASE64 y KEYSTORE_PASSWORD) justo antes de compilar.
+    val ksPass = System.getenv("KEYSTORE_PASSWORD")
+    val ksFile = file("release.keystore")
     signingConfigs {
         create("release") {
-            storeFile = file("miradio.keystore")
-            storePassword = "miradiofm"
+            if (ksPass.isNullOrEmpty() || !ksFile.exists()) {
+                throw GradleException("Falta la clave de firma: añade KEYSTORE_BASE64 y KEYSTORE_PASSWORD en Settings → Secrets and variables → Actions")
+            }
+            storeFile = ksFile
+            storePassword = ksPass
             keyAlias = "miradio"
-            keyPassword = "miradiofm"
+            keyPassword = ksPass
         }
     }
 
