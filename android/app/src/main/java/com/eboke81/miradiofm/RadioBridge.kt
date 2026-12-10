@@ -1,0 +1,90 @@
+package com.eboke81.miradiofm
+
+import android.content.ContentValues
+import android.content.Intent
+import android.os.Build
+import android.os.Environment
+import android.os.Handler
+import android.os.Looper
+import android.provider.MediaStore
+import android.webkit.JavascriptInterface
+import org.json.JSONObject
+import java.io.File
+
+/** Lo que la web puede pedir a Android (window.AndroidRadio). */
+class RadioBridge(private val act: MainActivity) {
+    private val main = Handler(Looper.getMainLooper())
+
+    @JavascriptInterface
+    fun play(json: String) {
+        val st = try { Station.fromJson(JSONObject(json)) } catch (e: Exception) { null } ?: return
+        main.post { RadioHub.requestPlay(act.applicationContext, st) }
+    }
+
+    @JavascriptInterface
+    fun stop() { main.post { RadioHub.service?.stopRadio() } }
+
+    @JavascriptInterface
+    fun pause() { main.post { RadioHub.service?.holdPause() } }
+
+    @JavascriptInterface
+    fun resume() { main.post { RadioHub.service?.holdResume() } }
+
+    @JavascriptInterface
+    fun setRate(rate: Double) { main.post { RadioHub.service?.setRate(rate.toFloat()) } }
+
+    @JavascriptInterface
+    fun setVolume(v: Double) {
+        Store.saveVolume(act.applicationContext, v.toFloat())
+        main.post { RadioHub.service?.setVolume(v.toFloat()) }
+    }
+
+    @JavascriptInterface
+    fun setNowPlaying(song: String?, station: String?, art: String?) {
+        main.post { RadioHub.service?.setNowPlaying(song ?: "", station ?: "", art ?: "") }
+    }
+
+    @JavascriptInterface
+    fun setFavorites(json: String) { Store.saveFavorites(act.applicationContext, json) }
+
+    @JavascriptInterface
+    fun current(): String = JSONObject()
+        .put("id", RadioHub.currentId ?: JSONObject.NULL)
+        .put("playing", RadioHub.service != null && RadioHub.playing)
+        .toString()
+
+    @JavascriptInterface
+    fun share(title: String?, text: String?, url: String?) {
+        val body = listOf(text ?: "", url ?: "").filter { it.isNotBlank() }.joinToString(" ")
+        val send = Intent(Intent.ACTION_SEND).setType("text/plain")
+            .putExtra(Intent.EXTRA_SUBJECT, title ?: "")
+            .putExtra(Intent.EXTRA_TEXT, body)
+        main.post { try { act.startActivity(Intent.createChooser(send, title)) } catch (e: Exception) { } }
+    }
+
+    @JavascriptInterface
+    fun openExternal(url: String) { main.post { act.openExternal(url) } }
+
+    /** Copia de seguridad y listas .m3u: se guardan en Descargas. */
+    @JavascriptInterface
+    fun saveFile(name: String, mime: String, text: String): Boolean {
+        return try {
+            val bytes = text.toByteArray(Charsets.UTF_8)
+            if (Build.VERSION.SDK_INT >= 29) {
+                val values = ContentValues().apply {
+                    put(MediaStore.Downloads.DISPLAY_NAME, name)
+                    put(MediaStore.Downloads.MIME_TYPE, mime)
+                    put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS)
+                }
+                val uri = act.contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values) ?: return false
+                act.contentResolver.openOutputStream(uri)?.use { it.write(bytes) } ?: return false
+            } else {
+                val dir = act.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS) ?: return false
+                File(dir, name).writeBytes(bytes)
+            }
+            true
+        } catch (e: Exception) {
+            false
+        }
+    }
+}

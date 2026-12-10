@@ -906,6 +906,10 @@
         let sleepInterval = null;
         let sleepSecondsLeft = 0;
 
+        // ---- App Android nativa: si existe el puente, la radio la reproduce Android (no el navegador) ----
+        const NATIVE = typeof window.AndroidRadio !== 'undefined';
+        function nativeCall(fn, ...args) { try { return window.AndroidRadio[fn](...args); } catch (e) { return null; } }
+        if (NATIVE && !navigator.share) navigator.share = d => { nativeCall('share', d.title || '', d.text || '', d.url || ''); return Promise.resolve(); };
         const radioEl = document.getElementById('audio-engine');
         const localEl = document.getElementById('local-engine');
         let audioEl = radioEl; // el motor activo (radio o Mis MP3)
@@ -935,7 +939,9 @@
                 const v = parseFloat(savedVol);
                 radioEl.volume = localEl.volume = v;
                 updateVolumeUI(v);
+                if (NATIVE) nativeCall('setVolume', v);
             }
+            if (NATIVE) { syncNativeFavorites(); const c = document.getElementById('btn-cast'); if (c) c.classList.add('hidden'); }
         }
 
         function loadStations() {
@@ -975,6 +981,7 @@
             try {
                 localStorage.setItem(STORAGE_KEY, JSON.stringify(stations));
             } catch (e) {}
+            if (NATIVE) setTimeout(syncNativeFavorites, 0);
         }
 
         function restoreDefaultStations() {
@@ -1548,6 +1555,63 @@
         //     Si se acaban, busca una dirección que funcione en Radio Browser.
         // =========================================================================
         let streamCandidates = [];
+        function nativeLogo(st) {
+            const l = (st.logoUrl && !st.fromRadioBrowser) ? st.logoUrl : (getLogoCandidates(st) || [])[0];
+            return /^https?:/i.test(l || '') ? l : '';
+        }
+        const nativeUrls = st => [...new Set([st.url, ...(st.altUrls || []), ...(streamCache[st.id] || [])].map(u => (u || '').trim()).filter(Boolean))];
+        const nativeStationJson = (st, urls) => JSON.stringify({ id: st.id, name: st.name, genre: st.genre || '', logo: nativeLogo(st), urls });
+        // Android avisa del estado de la radio
+        window.onNativeRadio = state => {
+            if (localMode || !currentStationId) return;
+            const st = findStation(currentStationId);
+            if (state === 'playing') {
+                try { localStorage.setItem(WAS_PLAYING_KEY, currentStationId); } catch (e) {}
+                streamAttemptSucceeded();
+                isPlaying = true; wantPlaying = true;
+                setDockPlaybackState('playing'); renderAllLists();
+                syncNativeFavorites();     // por si la dirección se acaba de descubrir
+            } else if (state === 'loading') {
+                if (!fbHoldTimer) setDockPlaybackState('loading');
+            } else if (state === 'paused') {
+                if (fbHoldTimer) return;                // pausa del modo fútbol
+                isPlaying = false; setDockPlaybackState('paused'); renderAllLists();
+            } else if (state === 'stopped') {
+                isPlaying = false; setDockPlaybackState('paused'); renderAllLists();
+            } else if (state === 'error' && st) {
+                // Android ya probó todas las direcciones: buscar otras en Radio Browser (lo hace el motor de siempre)
+                streamIndex = Math.max(0, streamCandidates.length - 1);
+                streamAttemptFailed(st, streamAttemptId);
+            }
+        };
+        window.onNativeCommand = cmd => { if (cmd === 'next') playNext(); else if (cmd === 'prev') playPrevious(); };
+        // Android ha cambiado de emisora por su cuenta (Android Auto, auricular…): ponerse al día sin cortar
+        window.onNativeStation = id => { const st = findStation(id); if (st) attachToNativeStation(st); };
+        function attachToNativeStation(st) {
+            if (localMode) { localMode = false; localEl.pause(); audioEl = radioEl; showProgressBar(false); }
+            stopMetadataEngine();
+            currentStationId = st.id; wantPlaying = true; isPlaying = true; streamEstablished = true;
+            streamCandidates = nativeUrls(st);
+            document.documentElement.style.setProperty('--station-color', st.color || '#2563eb');
+            document.getElementById('dock-station-name').textContent = st.name;
+            document.getElementById('dock-artwork-content').innerHTML = getStationArtworkHTML(st);
+            updateNowPlayingUI(st.genre || 'Emisión en directo', 'En directo');
+            setDockPlaybackState('playing');
+            renderAllLists();
+            startUniversalMetadataEngine(st);
+        }
+        function syncNativeFavorites() {
+            if (!NATIVE) return;
+            const favs = sortFavorites(stations.filter(s => s.favorite)).map(s => ({ id: s.id, name: s.name, genre: s.genre || '', logo: nativeLogo(s), urls: nativeUrls(s) })).filter(s => s.urls.length);
+            nativeCall('setFavorites', JSON.stringify(favs));
+        }
+        // Botón "atrás" de Android: cerrar ventanas abiertas antes de salir
+        window.nativeBack = () => {
+            const open = [...document.querySelectorAll('[id^="modal-"]')].find(m => !m.classList.contains('hidden'));
+            if (open) { closeModal(open.id); return true; }
+            if (currentTab === 'mp3' && mp3Filter) { mp3Back(); return true; }
+            return false;
+        };
         let streamAttemptId = 0;
         let streamIndex = 0;
         let streamStallTimer = null;
@@ -1592,6 +1656,7 @@
 
         function stopCurrentStream() {
             clearTimeout(streamStallTimer);
+            if (NATIVE) nativeCall('stop');
             if (hlsInstance) {
                 hlsInstance.destroy();
                 hlsInstance = null;
@@ -1614,6 +1679,7 @@
             streamStallTimer = setTimeout(fail, 12000);
 
             if (isCasting()) { castLoad(station, streamUrl, isHls, attempt, fail); return; }
+            if (NATIVE) { clearTimeout(streamStallTimer); nativeCall('play', nativeStationJson(station, streamCandidates.slice(index))); return; }
 
             if (isHls && typeof Hls !== 'undefined' && Hls.isSupported()) {
                 hlsInstance = new Hls({ enableWorker: true, lowLatencyMode: true });
@@ -2564,6 +2630,10 @@
         }
 
         function syncMediaSession(station, nowPlayingTitle, artUrl) {
+            if (NATIVE && station && !localMode) {
+                const song = nowPlayingTitle && nowPlayingTitle !== station.name && nowPlayingTitle !== station.genre && nowPlayingTitle !== 'En directo' ? nowPlayingTitle : '';
+                nativeCall('setNowPlaying', song, station.name, /^https?:/i.test(artUrl || '') ? artUrl : nativeLogo(station));
+            }
             if (!('mediaSession' in navigator)) return;
 
             let artworkSrc = artUrl;
@@ -2889,6 +2959,7 @@
             const val = parseFloat(e.target.value);
             radioEl.volume = localEl.volume = val;
             radioEl.muted = localEl.muted = (val === 0);
+            if (NATIVE) nativeCall('setVolume', val);
             localStorage.setItem('mi_radio_vol_v7', val);
             updateVolumeUI(val);
         });
@@ -3051,6 +3122,7 @@
             } catch (e) { castReady = false; }
         };
         (function loadCastSdk() {
+            if (NATIVE) return;
             if (!/^https:$/.test(location.protocol) && location.hostname !== 'localhost') return; // Cast solo funciona en https
             const sc = document.createElement('script');
             sc.src = 'https://www.gstatic.com/cv/js/sender/v1/cast_sender.js?loadCastFramework=1';
@@ -3157,15 +3229,19 @@
         const fbSave = () => { try { localStorage.setItem(FOOTBALL_KEY, JSON.stringify(fb)); } catch (e) {} };
         const fbActive = () => fb.on && !localMode && !isCasting() && !!currentStationId;
 
+        const fbPauseAudio = () => NATIVE ? nativeCall('pause') : radioEl.pause();
+        const fbPlayAudio = () => NATIVE ? nativeCall('resume') : radioEl.play().catch(() => {});
+        const fbRate = r => { if (NATIVE) nativeCall('setRate', r); else try { radioEl.playbackRate = r; } catch (e) {} };
+        const fbIsPaused = () => !NATIVE && radioEl.paused;
         function fbCancel() {
             clearTimeout(fbHoldTimer); fbHoldTimer = null;
             clearTimeout(fbRateTimer); fbRateTimer = null;
-            try { radioEl.playbackRate = 1; } catch (e) {}
+            fbRate(1);
         }
         // Parar lo que se esté haciendo, contando el tiempo ya aplicado
         function fbInterrupt() {
             if (fbHoldTimer) { clearTimeout(fbHoldTimer); fbHoldTimer = null; fbApplied += (Date.now() - fbHoldStart) / 1000; }
-            if (fbRateTimer) { clearTimeout(fbRateTimer); fbRateTimer = null; try { radioEl.playbackRate = 1; } catch (e) {} fbApplied -= (Date.now() - fbRateStart) / 2000; }
+            if (fbRateTimer) { clearTimeout(fbRateTimer); fbRateTimer = null; fbRate(1); fbApplied -= (Date.now() - fbRateStart) / 2000; }
             fbApplied = Math.max(0, fbApplied);
         }
         function fbSync() {
@@ -3173,22 +3249,22 @@
             const diff = fbTarget - fbApplied;
             if (diff > 0.4) {
                 fbHoldStart = Date.now(); fbHoldLen = diff;
-                radioEl.pause();
+                fbPauseAudio();
                 document.getElementById('live-label').textContent = '⚽ RETRASANDO';
                 fbHoldTimer = setTimeout(() => {
                     fbHoldTimer = null;
                     fbApplied += diff;
-                    radioEl.play().catch(() => {});
+                    fbPlayAudio();
                     fbSync();
                 }, diff * 1000);
             } else {
-                if (radioEl.paused && wantPlaying) radioEl.play().catch(() => {});
+                if (fbIsPaused() && wantPlaying) fbPlayAudio();
                 if (diff < -0.4) {
                     fbRateStart = Date.now();
-                    radioEl.playbackRate = 1.5; // recupera 1 s cada 2 s
+                    fbRate(1.5); // recupera 1 s cada 2 s
                     fbRateTimer = setTimeout(() => {
                         fbRateTimer = null;
-                        try { radioEl.playbackRate = 1; } catch (e) {}
+                        fbRate(1);
                         fbApplied = fbTarget;
                         fbSync();
                     }, -diff * 2000);
@@ -3378,6 +3454,13 @@
 
         function exportBackup() {
             const data = buildBackupData();
+            const fname = `MiRadioFM-copia-${new Date().toISOString().slice(0, 10)}.json`;
+            if (NATIVE) {
+                const ok = nativeCall('saveFile', fname, 'application/json', JSON.stringify(data, null, 2));
+                closeModal('modal-menu');
+                showToast(ok ? 'Copia guardada en Descargas.' : 'No se pudo guardar la copia.', ok ? 'info' : 'error');
+                return;
+            }
             const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
             const a = document.createElement('a');
             a.href = URL.createObjectURL(blob);
@@ -3605,6 +3688,12 @@
 
         // Al abrir: si viene de un enlace compartido, esa emisora; si no, la última escuchada
         async function openSharedOrLastStation() {
+            if (NATIVE) {
+                let cur = null;
+                try { cur = JSON.parse(nativeCall('current') || 'null'); } catch (e) {}
+                const st = cur && cur.playing && findStation(cur.id);
+                if (st && !/[#&]e=/.test(location.hash)) { attachToNativeStation(st); return; }
+            }
             const m = location.hash.match(/[#&]e=([^&]+)/);
             if (m) {
                 const id = decodeURIComponent(m[1]);
@@ -5057,6 +5146,11 @@
             const tracks = playlistTracks(id);
             const lines = ['#EXTM3U', `#PLAYLIST:${pl.name}`];
             tracks.forEach(t => { lines.push(`#EXTINF:${Math.round(t.dur || 0) || -1},${t.artist} - ${t.title}`); lines.push(String(t.path).split('/').slice(1).join('/')); });
+            if (NATIVE) {
+                const ok = nativeCall('saveFile', pl.name.replace(/[\\/:*?"<>|]+/g, ' ').trim() + '.m3u8', 'audio/x-mpegurl', lines.join('\r\n') + '\r\n');
+                showToast(ok ? 'Lista guardada en Descargas.' : 'No se pudo guardar la lista.', ok ? 'info' : 'error');
+                return;
+            }
             const blob = new Blob([lines.join('\r\n') + '\r\n'], { type: 'audio/x-mpegurl' });
             const a = document.createElement('a');
             a.href = URL.createObjectURL(blob);

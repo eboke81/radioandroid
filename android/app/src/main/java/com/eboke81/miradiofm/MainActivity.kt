@@ -1,0 +1,139 @@
+package com.eboke81.miradiofm
+
+import android.annotation.SuppressLint
+import android.content.ComponentName
+import android.content.Intent
+import android.net.Uri
+import android.os.Bundle
+import android.webkit.ValueCallback
+import android.webkit.WebChromeClient
+import android.webkit.WebResourceRequest
+import android.webkit.WebSettings
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import androidx.activity.ComponentActivity
+import androidx.activity.OnBackPressedCallback
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.media3.session.MediaController
+import androidx.media3.session.SessionToken
+import com.google.common.util.concurrent.ListenableFuture
+import java.lang.ref.WeakReference
+
+class MainActivity : ComponentActivity() {
+
+    private lateinit var web: WebView
+    private var fileCallback: ValueCallback<Array<Uri>>? = null
+    private var controllerFuture: ListenableFuture<MediaController>? = null
+
+    private val filePicker = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { res ->
+        var uris: Array<Uri>? = null
+        val data = res.data
+        if (res.resultCode == RESULT_OK && data != null) {
+            val clip = data.clipData
+            uris = if (clip != null) Array(clip.itemCount) { clip.getItemAt(it).uri }
+            else data.data?.let { arrayOf(it) }
+        }
+        fileCallback?.onReceiveValue(uris)
+        fileCallback = null
+    }
+
+    @SuppressLint("SetJavaScriptEnabled")
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        web = WebView(this)
+        web.setBackgroundColor(0xFF070B14.toInt())
+        setContentView(web)
+
+        with(web.settings) {
+            javaScriptEnabled = true
+            domStorageEnabled = true
+            databaseEnabled = true
+            mediaPlaybackRequiresUserGesture = false
+            setSupportMultipleWindows(false)     // los enlaces "target=_blank" pasan por shouldOverrideUrlLoading
+            cacheMode = WebSettings.LOAD_DEFAULT
+            userAgentString = "$userAgentString MiRadioFMApp/1.0"
+        }
+        web.addJavascriptInterface(RadioBridge(this), "AndroidRadio")
+
+        web.webViewClient = object : WebViewClient() {
+            override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
+                val u = request.url
+                if (u.host == HOST) return false
+                openExternal(u.toString())
+                return true
+            }
+        }
+        web.webChromeClient = object : WebChromeClient() {
+            override fun onShowFileChooser(
+                view: WebView, callback: ValueCallback<Array<Uri>>, params: WebChromeClient.FileChooserParams
+            ): Boolean {
+                fileCallback?.onReceiveValue(null)
+                fileCallback = callback
+                val mimes = params.acceptTypes.filter { it.contains('/') }
+                val intent = Intent(Intent.ACTION_GET_CONTENT).apply {
+                    addCategory(Intent.CATEGORY_OPENABLE)
+                    type = if (mimes.size == 1) mimes[0] else "*/*"
+                    if (mimes.size > 1) putExtra(Intent.EXTRA_MIME_TYPES, mimes.toTypedArray())
+                    putExtra(Intent.EXTRA_ALLOW_MULTIPLE, params.mode == WebChromeClient.FileChooserParams.MODE_OPEN_MULTIPLE)
+                }
+                return try {
+                    filePicker.launch(intent); true
+                } catch (e: Exception) {
+                    fileCallback = null; false
+                }
+            }
+        }
+        RadioHub.web = WeakReference(web)
+
+        // Atrás: primero cierra ventanas de la web; si no hay, la app va al fondo (la radio sigue)
+        onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() {
+                web.evaluateJavascript("(window.nativeBack&&window.nativeBack())?1:0") { r ->
+                    if (r != "1") { if (web.canGoBack()) web.goBack() else moveTaskToBack(true) }
+                }
+            }
+        })
+
+        if (savedInstanceState != null) web.restoreState(savedInstanceState)
+        else web.loadUrl(intent?.data?.toString()?.takeIf { it.contains(HOST) } ?: START_URL)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        intent.data?.toString()?.takeIf { it.contains(HOST) }?.let { web.loadUrl(it) }
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        web.saveState(outState)
+    }
+
+    override fun onStart() {
+        super.onStart()
+        // Conectarse al reproductor (lo crea si no existe)
+        controllerFuture = MediaController.Builder(
+            this, SessionToken(this, ComponentName(this, PlaybackService::class.java))
+        ).buildAsync()
+    }
+
+    override fun onStop() {
+        controllerFuture?.let { MediaController.releaseFuture(it) }
+        controllerFuture = null
+        super.onStop()
+    }
+
+    override fun onDestroy() {
+        RadioHub.web = null
+        web.destroy()
+        super.onDestroy()
+    }
+
+    fun openExternal(url: String) {
+        try { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) } catch (e: Exception) { }
+    }
+
+    companion object {
+        const val HOST = "eboke81.github.io"
+        const val START_URL = "https://eboke81.github.io/radioandroid/"
+    }
+}
