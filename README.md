@@ -2,7 +2,7 @@
 
 **© 2026 eboke81. Todos los derechos reservados.**
 
-Reproductor de radio online para el móvil y el ordenador, con más de 60 emisoras españolas y catalanas, y miles de emisoras locales. También reproduce tus propios MP3. Se instala como una app desde el navegador, sin anuncios ni registro.
+Reproductor de radio online para el móvil y el ordenador, con más de 60 emisoras españolas y catalanas, y miles de emisoras locales. También reproduce tus propios MP3. Se instala como una app desde el navegador, o como app nativa en Android, sin anuncios ni registro.
 
 👉 **Escúchala aquí:** https://eboke81.github.io/radioandroid/
 
@@ -58,8 +58,11 @@ Reproductor de radio online para el móvil y el ordenador, con más de 60 emisor
 
 - Reproduce tu propia música: elige canciones sueltas o una carpeta entera (botón **🎧 Mis MP3** junto al buscador en el móvil, o en el menú lateral en el PC). Los archivos no se suben a ningún sitio.
 - **Lee las etiquetas** (título, artista, álbum, pista, año, estilo y carátula) y agrupa los recopilatorios como un solo álbum de "Varios artistas".
-- **Vistas** por Canciones, Artistas, Álbumes, Estilos y Años.
-- **Ordenar** por artista, álbum, título, nº de pista, duración, estilo o año. En el PC, en una **tabla con columnas**: pulsa en el nombre de una columna para ordenar, arrastra su borde para cambiar el ancho (se recuerda), y la cabecera se queda fija al bajar.
+- **Vistas** por Canciones, Artistas, Álbumes, Estilos, Años y Listas.
+- **Ordenar** por artista, álbum, título, nº de pista, duración, estilo, año, escuchas o fecha. En el PC, en una **tabla con columnas**: pulsa en el nombre de una columna para ordenar, arrastra su borde para cambiar el ancho, y la cabecera se queda fija al bajar.
+- **☰ Columnas** (PC): muestra u oculta columnas. Además de las básicas hay Artista del álbum, Disco, Escuchas, Última escucha, Kbps, Tamaño, Formato, Fecha del archivo y Carpeta. Todo se recuerda.
+- **🎶 Listas de reproducción**: crea tus listas y añade canciones una a una (botón ＋), seleccionando varias o con un álbum entero. Reordénalas arrastrando (PC) o con las flechas (móvil), renómbralas y expórtalas en .m3u para VLC u otros reproductores.
+- **Listas automáticas**: Las más escuchadas, Escuchadas hace poco y Añadidas recientemente.
 - **Biblioteca guardada**: al volver a abrir la app aparece al momento, y al reabrir la carpeta solo se leen las canciones nuevas.
 - **Barra de progreso** para avanzar o retroceder, aleatorio y lista de reproducción.
 - **🎚️ Ecualizador** de 10 bandas con preajustes (solo para tus MP3).
@@ -89,7 +92,7 @@ Reproductor de radio online para el móvil y el ordenador, con más de 60 emisor
 ## 📲 Pasar a otro dispositivo y copia de seguridad
 
 - **📲 Pasar a otro dispositivo**: genera un QR y un enlace con tus favoritas, emisoras añadidas, ecualizador, modo fútbol y canciones que te gustan. Ábrelo en el otro móvil o en el PC y se carga todo, combinándolo con lo que ya hay. Sin cuentas ni servidores: los datos van dentro del enlace.
-- **💾 Guardar copia**: un archivo con todo lo anterior más el historial y las portadas elegidas desde el dispositivo.
+- **💾 Guardar copia**: un archivo con todo lo anterior más el historial, tus listas de MP3 y las portadas elegidas desde el dispositivo.
 - **Cargar copia**: recupéralo todo en otro móvil o navegador.
 - **Restaurar lista original** para empezar de cero.
 
@@ -101,6 +104,32 @@ Reproductor de radio online para el móvil y el ordenador, con más de 60 emisor
 - Abre en su propia ventana y sigue sonando aunque cierres el navegador.
 - **Se actualiza sola** al abrirla. Tus favoritas, tu historial y tu biblioteca se conservan.
 
+## 🤖 App para Android (APK)
+
+Además de la versión web, hay una **app nativa para Android** que se comporta como cualquier app de radio:
+
+- **Sigue sonando aunque cierres la app** desde las apps recientes.
+- **El botón del auricular la vuelve a poner en marcha** aunque la app esté cerrada, con la última emisora que escuchaste. Igual con el botón de reproducir de la pantalla de bloqueo.
+- Reproductor en la **notificación y la pantalla de bloqueo**, con logo, emisora y canción, y botones de **anterior / siguiente** para cambiar de favorita.
+- Compatible con **Android Auto**: tus favoritas aparecen en el coche.
+- Por dentro es la misma app que la web, así que recibe las novedades sin reinstalar.
+
+**Cómo instalarla:**
+1. Desde el móvil, entra en **[Releases → Mi Radio FM para Android](https://github.com/eboke81/radioandroid/releases/latest)** y descarga **`MiRadioFM.apk`**.
+2. Ábrelo y permite instalar apps desde el navegador si te lo pide.
+3. Si Play Protect avisa de "app desconocida", pulsa **Más detalles → Instalar de todas formas** (sale porque no viene de Play Store).
+4. Las nuevas versiones se instalan encima de la anterior sin perder nada.
+
+Para llevarte tus favoritas de la versión web a la app, usa **📲 Pasar a otro dispositivo** y abre el enlace con la app.
+
+<details>
+<summary>Para desarrolladores: cómo se compila</summary>
+
+- El proyecto está en la carpeta `android/` (Kotlin + Media3 / ExoPlayer). La interfaz es la web cargada en un WebView, y el sonido lo pone un servicio nativo de reproducción.
+- GitHub Actions (`.github/workflows/android.yml`) compila el APK en cada cambio dentro de `android/` y lo publica en Releases.
+- La clave de firma **no está en el repositorio**: se guarda en los *secrets* `KEYSTORE_BASE64` y `KEYSTORE_PASSWORD` (Settings → Secrets and variables → Actions).
+</details>
+
 ---
 
 ## ⚠️ Limitaciones
@@ -111,7 +140,8 @@ Reproductor de radio online para el móvil y el ordenador, con más de 60 emisor
 - El modo fútbol solo puede retrasar la radio, no adelantarla, y no funciona al enviar al Chromecast.
 - En el móvil hay que volver a elegir la carpeta de música al abrir la app para poder reproducir (la biblioteca sí se ve al momento).
 - El editor de etiquetas solo funciona en el PC (Chrome o Edge) y solo con archivos MP3.
-- Si se cierra la propia app desde la lista de apps recientes, la radio se para. Al volver a abrirla, reanuda.
+- En la versión web instalada, si se cierra desde la lista de apps recientes, la radio se para (al volver a abrirla, reanuda). La app para Android no tiene este problema.
+- La app para Android no envía a Chromecast: para eso usa la versión web.
 - Tus datos se guardan solo en tu dispositivo. Para tenerlos en otro, usa "Pasar a otro dispositivo" o la copia de seguridad.
 
 ---
