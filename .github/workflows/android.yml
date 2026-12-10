@@ -26,9 +26,20 @@ jobs:
         with:
           gradle-version: '8.9'
 
+      - name: Preparar la clave de firma (desde los secrets)
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+        run: echo "$KEYSTORE_BASE64" | base64 -d > android/app/release.keystore
+
       - name: Compilar el APK
         working-directory: android
+        env:
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
         run: gradle assembleRelease --no-daemon --stacktrace
+
+      - name: Borrar la clave de firma
+        if: always()
+        run: rm -f android/app/release.keystore
 
       - name: Preparar el archivo
         run: cp android/app/build/outputs/apk/release/app-release.apk MiRadioFM.apk
