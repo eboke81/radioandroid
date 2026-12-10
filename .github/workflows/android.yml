@@ -1,0 +1,51 @@
+name: App Android (APK)
+
+on:
+  push:
+    branches: [main, master]
+    paths:
+      - 'android/**'
+      - '.github/workflows/android.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+
+      - name: Compilar el APK
+        working-directory: android
+        run: gradle assembleRelease --no-daemon --stacktrace
+
+      - name: Preparar el archivo
+        run: cp android/app/build/outputs/apk/release/app-release.apk MiRadioFM.apk
+
+      - name: Guardar el APK en la compilación
+        uses: actions/upload-artifact@v4
+        with:
+          name: MiRadioFM-apk
+          path: MiRadioFM.apk
+
+      - name: Publicar en "Releases" (para descargarlo desde el móvil)
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: app-android
+          name: Mi Radio FM para Android
+          body: |
+            Descarga **MiRadioFM.apk** desde el móvil e instálalo (permite instalar apps de fuera de la tienda).
+            Compilación nº ${{ github.run_number }}.
+          files: MiRadioFM.apk
+          make_latest: true
