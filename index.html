@@ -518,6 +518,7 @@
                 <button onclick="document.getElementById('import-file').click()" class="w-full text-left px-3.5 py-3 rounded-xl bg-slate-950 border border-slate-800 hover:border-cyan-500/50 text-sm font-semibold">📂 Cargar copia de seguridad</button>
                 <button onclick="closeModal('modal-menu'); restoreDefaultStations()" class="w-full text-left px-3.5 py-3 rounded-xl bg-slate-950 border border-slate-800 hover:border-rose-500/50 text-sm font-semibold text-rose-300">↺ Restaurar lista original</button>
             </div>
+            <p id="app-version" class="text-center text-[11px] text-slate-500 mt-3 select-all"></p>
             <input type="file" id="import-file" accept="application/json,.json" class="hidden" onchange="importBackup(this.files[0]); this.value='';">
         </div>
     </div>
@@ -909,6 +910,14 @@
         // ---- App Android nativa: si existe el puente, la radio la reproduce Android (no el navegador) ----
         const NATIVE = typeof window.AndroidRadio !== 'undefined';
         function nativeCall(fn, ...args) { try { return window.AndroidRadio[fn](...args); } catch (e) { return null; } }
+        // Versión de la web (súbela a la vez que la caché de sw.js). En la app de Android se añade la versión del APK.
+        const APP_VERSION = '40';
+        function paintAppVersion() {
+            const el = document.getElementById('app-version'); if (!el) return;
+            const apk = NATIVE ? nativeCall('appVersion') : null;
+            el.textContent = 'Mi Radio FM · versión ' + APP_VERSION + (NATIVE ? ' · app Android' + (apk ? ' ' + apk : '') : '');
+        }
+        document.addEventListener('DOMContentLoaded', paintAppVersion);
         if (NATIVE && !navigator.share) navigator.share = d => { nativeCall('share', d.title || '', d.text || '', d.url || ''); return Promise.resolve(); };
         const radioEl = document.getElementById('audio-engine');
         const localEl = document.getElementById('local-engine');
@@ -1575,9 +1584,9 @@
                 if (!fbHoldTimer) setDockPlaybackState('loading');
             } else if (state === 'paused') {
                 if (fbHoldTimer) return;                // pausa del modo fútbol
-                isPlaying = false; setDockPlaybackState('paused'); renderAllLists();
+                isPlaying = false; wantPlaying = false; setDockPlaybackState('paused'); renderAllLists();
             } else if (state === 'stopped') {
-                isPlaying = false; setDockPlaybackState('paused'); renderAllLists();
+                isPlaying = false; wantPlaying = false; setDockPlaybackState('paused'); renderAllLists();
             } else if (state === 'error' && st) {
                 // Android ya probó todas las direcciones: buscar otras en Radio Browser (lo hace el motor de siempre)
                 streamIndex = Math.max(0, streamCandidates.length - 1);
@@ -1800,6 +1809,7 @@
             clearTimeout(streamStallTimer);
             fbCancel();
             audioEl.pause();
+            if (NATIVE && !localMode) nativeCall('stop');   // en la app Android suena el reproductor nativo
             if (isCasting()) { try { const m = castSession.getMediaSession(); if (m) m.stop(new chrome.cast.media.StopRequest(), () => {}, () => {}); } catch (e) {} }
             isPlaying = false;
             setDockPlaybackState('paused');
