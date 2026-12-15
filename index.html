@@ -939,7 +939,7 @@
         const NATIVE = typeof window.AndroidRadio !== 'undefined';
         function nativeCall(fn, ...args) { try { return window.AndroidRadio[fn](...args); } catch (e) { return null; } }
         // Versión de la web (súbela a la vez que la caché de sw.js). En la app de Android se añade la versión del APK.
-        const APP_VERSION = '43';
+        const APP_VERSION = '44';
         function paintAppVersion() {
             const el = document.getElementById('app-version'); if (!el) return;
             const apk = NATIVE ? nativeCall('appVersion') : null;
