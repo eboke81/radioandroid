@@ -109,7 +109,13 @@
         body.desktop #header-brand, body.desktop #tab-bar, body.desktop #recent-wrap { display: none !important; }
         body.desktop #app-header { background: rgba(7, 11, 20, .92); padding: 14px 28px; }
         body.desktop #header-top { max-width: none; flex-direction: row-reverse; justify-content: space-between; }
-        body.desktop #search-wrap { max-width: 420px; margin: -44px 0 0 0; }
+        body.desktop #search-wrap { max-width: min(420px, calc(100% - 315px)); margin: -44px 0 0 0; }
+        /* Móviles estrechos: botones de cabecera un poco más compactos para que quepa el nombre */
+        @media (max-width: 400px) {
+            #header-top > div:last-child > button { padding: 6px; }
+            #header-brand { gap: 8px; }
+            #header-brand > div:first-child { width: 32px; height: 32px; }
+        }
         body.desktop #btn-mp3 { display: none !important; }
         .pl-drop { box-shadow: inset 0 2px 0 #22d3ee; }
         body.desktop .mp3-sticky { position: sticky; top: var(--hdr-h, 64px); z-index: 20; background: #070b14; margin: 0 -28px; padding: 10px 28px 0; box-shadow: 0 10px 14px -12px rgba(0,0,0,.8); }
@@ -174,6 +180,12 @@
 
             <!-- Botones de Cabecera -->
             <div class="flex items-center gap-1 sm:gap-1.5 shrink-0">
+                <!-- Apoya el proyecto -->
+                <button onclick="openModal('modal-support')" title="Apoya Mi Radio FM"
+                    class="p-2 sm:p-2.5 rounded-xl bg-slate-900 border border-amber-500/40 hover:border-amber-400 active:scale-95 transition leading-none">
+                    <span class="block w-5 h-5 text-[17px] leading-5 text-center">☕</span>
+                </button>
+
                 <!-- Temporizador de apagado (Sleep Timer) -->
                 <button onclick="openModal('modal-timer')" id="btn-sleep-timer" title="Temporizador de apagado"
                     class="relative p-2 sm:p-2.5 rounded-xl bg-slate-900 border border-slate-800 text-slate-300 hover:text-cyan-400 hover:border-cyan-500/40 active:scale-95 transition">
@@ -506,6 +518,7 @@
                 <button onclick="closeModal('modal-menu')" class="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800">✕</button>
             </div>
             <div class="space-y-1.5">
+                <button onclick="closeModal('modal-menu'); openModal('modal-support')" class="w-full text-left px-3.5 py-3 rounded-xl bg-amber-500/10 border border-amber-500/40 hover:border-amber-400 text-sm font-semibold text-amber-200">☕ Apoya Mi Radio FM</button>
                 <button onclick="closeModal('modal-menu'); openOnAir()" class="w-full text-left px-3.5 py-3 rounded-xl bg-slate-950 border border-slate-800 hover:border-cyan-500/50 text-sm font-semibold">📡 Ahora en antena (favoritas)</button>
                 <button onclick="closeModal('modal-menu'); openLiked()" class="w-full text-left px-3.5 py-3 rounded-xl bg-slate-950 border border-slate-800 hover:border-cyan-500/50 text-sm font-semibold">❤️ Mis canciones</button>
                 <button onclick="closeModal('modal-menu'); openHistory()" class="w-full text-left px-3.5 py-3 rounded-xl bg-slate-950 border border-slate-800 hover:border-cyan-500/50 text-sm font-semibold">🕘 Canciones que han sonado</button>
@@ -520,6 +533,21 @@
             </div>
             <p id="app-version" class="text-center text-[11px] text-slate-500 mt-3 select-all"></p>
             <input type="file" id="import-file" accept="application/json,.json" class="hidden" onchange="importBackup(this.files[0]); this.value='';">
+        </div>
+    </div>
+
+    <!-- MODAL: APOYA EL PROYECTO -->
+    <div id="modal-support" class="hidden fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-end sm:items-center justify-center p-4" onclick="if (event.target === this) closeModal('modal-support')">
+        <div class="bg-slate-900 border border-slate-800 w-full max-w-sm rounded-2xl p-5 shadow-2xl text-center">
+            <div class="flex justify-end -mt-2 -mr-2"><button onclick="closeModal('modal-support')" class="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800">✕</button></div>
+            <div class="text-4xl mb-2">☕📻</div>
+            <h3 class="text-lg font-bold text-white mb-2">¿Te gusta Mi Radio FM?</h3>
+            <p class="text-sm text-slate-300 mb-4">Es gratis, sin anuncios ni registro, y la hago en mis ratos libres. Si te resulta útil, puedes invitarme a un café. ¡Cualquier ayuda se agradece mucho!</p>
+            <div class="space-y-2">
+                <button onclick="openSupportLink('https://ko-fi.com/eboke')" class="w-full px-4 py-3 rounded-xl bg-sky-600 hover:bg-sky-500 text-white text-sm font-bold">☕ Invítame a un café en Ko-fi</button>
+                <button onclick="openSupportLink('https://buymeacoffee.com/eboke')" class="w-full px-4 py-3 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-900 text-sm font-bold">🍩 Buy Me a Coffee</button>
+            </div>
+            <p class="text-xs text-slate-500 mt-4">¿No puedes aportar? Compartirla con tus amigos también ayuda muchísimo 🙌</p>
         </div>
     </div>
 
@@ -911,7 +939,7 @@
         const NATIVE = typeof window.AndroidRadio !== 'undefined';
         function nativeCall(fn, ...args) { try { return window.AndroidRadio[fn](...args); } catch (e) { return null; } }
         // Versión de la web (súbela a la vez que la caché de sw.js). En la app de Android se añade la versión del APK.
-        const APP_VERSION = '40';
+        const APP_VERSION = '42';
         function paintAppVersion() {
             const el = document.getElementById('app-version'); if (!el) return;
             const apk = NATIVE ? nativeCall('appVersion') : null;
@@ -6370,6 +6398,10 @@
             writeTagsBatch(items);
         }
 
+        function openSupportLink(url) {
+            if (NATIVE) nativeCall('openExternal', url);
+            else window.open(url, '_blank', 'noopener');
+        }
         function openModal(id) { document.getElementById(id).classList.remove('hidden'); }
         function closeModal(id) { document.getElementById(id).classList.add('hidden'); }
 
