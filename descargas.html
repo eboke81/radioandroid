@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Descargas · Mi Radio FM</title>
+<link rel="icon" type="image/png" href="icon-192.png">
+<style>
+  body { margin: 0; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; background: #070b14; color: #e2e8f0; }
+  main { max-width: 560px; margin: 0 auto; padding: 28px 18px 40px; }
+  header { display: flex; align-items: center; gap: 12px; margin-bottom: 22px; }
+  header img { width: 44px; height: 44px; border-radius: 12px; }
+  h1 { font-size: 20px; margin: 0; }
+  .total { background: linear-gradient(135deg, #3b2a8a, #e2566b); border-radius: 18px; padding: 22px; text-align: center; margin-bottom: 18px; }
+  .total b { display: block; font-size: 52px; line-height: 1.1; }
+  .total span { font-size: 14px; opacity: .9; }
+  table { width: 100%; border-collapse: collapse; font-size: 14px; }
+  th, td { padding: 9px 6px; border-bottom: 1px solid #1e293b; text-align: left; }
+  th { color: #94a3b8; font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: .04em; }
+  td.n { text-align: right; font-variant-numeric: tabular-nums; font-weight: 600; }
+  .muted { color: #94a3b8; font-size: 12px; margin-top: 14px; line-height: 1.5; }
+  .err { color: #fda4af; }
+  a { color: #67e8f9; }
+</style>
+</head>
+<body>
+<main>
+  <header><img src="icon-192.png" alt=""><h1>Descargas de la app para Android</h1></header>
+  <div class="total"><b id="total">…</b><span>descargas del APK en total</span></div>
+  <table>
+    <thead><tr><th>Compilación</th><th>Fecha</th><th style="text-align:right">Descargas</th></tr></thead>
+    <tbody id="rows"><tr><td colspan="3" class="muted">Cargando…</td></tr></tbody>
+  </table>
+  <p class="muted">Datos de GitHub, en directo. Las compilaciones anteriores a que se separasen por versiones se sobrescribían y su contador empezaba de cero cada vez, así que aquí solo cuentan desde entonces.</p>
+  <p class="muted"><a href="https://github.com/eboke81/radioandroid/releases/latest">Descargar la última versión</a></p>
+</main>
+<script>
+(async () => {
+  const rowsEl = document.getElementById('rows'), totalEl = document.getElementById('total');
+  try {
+    let all = [];
+    for (let page = 1; page <= 5; page++) {
+      const r = await fetch(`https://api.github.com/repos/eboke81/radioandroid/releases?per_page=100&page=${page}`);
+      if (!r.ok) throw new Error(r.status === 403 ? 'GitHub limita las consultas a 60 por hora. Prueba un poco más tarde.' : 'Error ' + r.status);
+      const list = await r.json();
+      all = all.concat(list);
+      if (list.length < 100) break;
+    }
+    let total = 0;
+    const rows = all.map(rel => {
+      const n = (rel.assets || []).filter(a => /\.apk$/i.test(a.name)).reduce((s, a) => s + a.download_count, 0);
+      total += n;
+      const d = new Date(rel.published_at || rel.created_at);
+      const name = (rel.name || rel.tag_name).replace(/^Mi Radio FM para Android\s*/, '').replace(/^\((.*)\)$/, '$1') || rel.tag_name;
+      return `<tr><td>${name.replace(/</g, '&lt;')}</td><td>${d.toLocaleDateString('es-ES')}</td><td class="n">${n.toLocaleString('es-ES')}</td></tr>`;
+    });
+    totalEl.textContent = total.toLocaleString('es-ES');
+    rowsEl.innerHTML = rows.join('') || '<tr><td colspan="3" class="muted">Todavía no hay versiones publicadas.</td></tr>';
+  } catch (e) {
+    totalEl.textContent = '—';
+    rowsEl.innerHTML = `<tr><td colspan="3" class="err">No se han podido leer los datos: ${String(e.message || e).replace(/</g, '&lt;')}</td></tr>`;
+  }
+})();
+</script>
+</body>
+</html>
