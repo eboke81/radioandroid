@@ -939,7 +939,7 @@
         const NATIVE = typeof window.AndroidRadio !== 'undefined';
         function nativeCall(fn, ...args) { try { return window.AndroidRadio[fn](...args); } catch (e) { return null; } }
         // Versión de la web (súbela a la vez que la caché de sw.js). En la app de Android se añade la versión del APK.
-        const APP_VERSION = '42';
+        const APP_VERSION = '43';
         function paintAppVersion() {
             const el = document.getElementById('app-version'); if (!el) return;
             const apk = NATIVE ? nativeCall('appVersion') : null;
@@ -3749,15 +3749,8 @@
             if (lastMode === 'local' && await prepareLocalResume()) return;
             const last = recentStations[0] && findStation(recentStations[0].id);
             if (!last) return;
-            let wasPlaying = '';
-            try { wasPlaying = localStorage.getItem(WAS_PLAYING_KEY) || ''; } catch (e) {}
-            if (wasPlaying && wasPlaying === last.id) {
-                // Se cerró mientras sonaba: intentar seguir sola (si el navegador lo bloquea, queda lista para el play)
-                resumingAfterClose = true;
-                playStation(last.id);
-            } else {
-                prepareStation(last, 'Última emisora · pulsa ▶ para continuar');
-            }
+            // Al abrir la app no suena sola: deja preparada la última emisora para darle al ▶
+            prepareStation(last, 'Última emisora · pulsa ▶ para escuchar');
         }
 
         // Si se abre un enlace compartido con la app ya abierta

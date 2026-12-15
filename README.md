@@ -6,6 +6,8 @@ Reproductor de radio online para el móvil y el ordenador, con más de 60 emisor
 
 👉 **Escúchala aquí:** https://eboke81.github.io/radioandroid/
 
+**Versión actual: 43** · ☕ [Apoya el proyecto en Ko-fi](https://ko-fi.com/eboke) o en [Buy Me a Coffee](https://buymeacoffee.com/eboke)
+
 ---
 
 ## 🎧 Emisoras
@@ -51,7 +53,7 @@ Reproductor de radio online para el móvil y el ordenador, con más de 60 emisor
 - **Sigue sonando con la pantalla apagada** y aunque cambies de app.
 - **Reconexión automática**: si la señal se corta (túnel, cambio de wifi a datos…), reintenta sola hasta 8 veces. Al volver la conexión, reconecta en el acto.
 - **Direcciones de reserva**: si el stream de una emisora falla, prueba otras automáticamente y se queda con la que funciona.
-- **Reanudar al abrir**: vuelve a lo último que escuchabas, sea una emisora o un MP3 (en el segundo exacto donde lo dejaste).
+- **Recuerda lo último que escuchabas**: al abrir la app deja preparada la última emisora, o el MP3 en el segundo exacto donde lo dejaste. No suena sola: empieza cuando pulsas ▶.
 - **⏱ Temporizador de apagado**: 15, 30, 45 o 60 minutos.
 
 ## 🎧 Mis MP3
@@ -103,6 +105,7 @@ Reproductor de radio online para el móvil y el ordenador, con más de 60 emisor
 - **Ordenador**: en Chrome o Edge, pulsa el icono de instalar de la barra de direcciones.
 - Abre en su propia ventana y sigue sonando aunque cierres el navegador.
 - **Se actualiza sola** al abrirla. Tus favoritas, tu historial y tu biblioteca se conservan.
+- **Qué versión tienes**: abajo del todo del menú **⋮ Opciones** aparece el número (por ejemplo, "versión 43"). En la app de Android sale también la versión del APK.
 
 ## 🤖 App para Android (APK)
 
@@ -140,9 +143,31 @@ Para llevarte tus favoritas de la versión web a la app, usa **📲 Pasar a otro
 - El modo fútbol solo puede retrasar la radio, no adelantarla, y no funciona al enviar al Chromecast.
 - En el móvil hay que volver a elegir la carpeta de música al abrir la app para poder reproducir (la biblioteca sí se ve al momento).
 - El editor de etiquetas solo funciona en el PC (Chrome o Edge) y solo con archivos MP3.
-- En la versión web instalada, si se cierra desde la lista de apps recientes, la radio se para (al volver a abrirla, reanuda). La app para Android no tiene este problema.
+- En la versión web instalada, si se cierra desde la lista de apps recientes, la radio se para. La app para Android no tiene este problema.
 - La app para Android no envía a Chromecast: para eso usa la versión web.
 - Tus datos se guardan solo en tu dispositivo. Para tenerlos en otro, usa "Pasar a otro dispositivo" o la copia de seguridad.
+
+---
+
+## ☕ Apoya el proyecto
+
+Mi Radio FM es gratis, sin anuncios ni registro, y la hago en mis ratos libres. Si te resulta útil, puedes invitarme a un café desde el botón ☕ de la app o aquí:
+
+- **Ko-fi:** https://ko-fi.com/eboke
+- **Buy Me a Coffee:** https://buymeacoffee.com/eboke
+
+Compartirla con tus amigos también ayuda muchísimo 🙌
+
+---
+
+## 📝 Novedades recientes
+
+- **Versión 43**: al abrir la app ya no suena sola; deja preparada la última emisora para darle al ▶.
+- **Versión 42**: botón ☕ en la cabecera, junto al temporizador.
+- **Versión 41**: apartado "Apoya Mi Radio FM" en el menú.
+- **Versión 40**: número de versión visible en el menú.
+- **Versión 39**: arreglado el botón de pausa en la app de Android (antes seguía sonando).
+- **App nativa para Android**: sigue sonando en segundo plano, se pone en marcha con el auricular y funciona en Android Auto.
 
 ---
 
