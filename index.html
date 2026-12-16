@@ -414,7 +414,7 @@
                 </button>
 
                 <!-- Compartir emisora -->
-                <button id="btn-share" onclick="shareStation()" title="Compartir esta emisora" class="p-2 rounded-xl text-slate-300 hover:text-white hover:bg-slate-800/80 active:scale-90 transition">
+                <button id="btn-share" onclick="openShareMenu()" title="Compartir o exportar esta emisora" class="p-2 rounded-xl text-slate-300 hover:text-white hover:bg-slate-800/80 active:scale-90 transition">
                     <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
                         <path stroke-linecap="round" stroke-linejoin="round" d="M8.684 13.342C8.886 12.938 9 12.482 9 12c0-.482-.114-.938-.316-1.342m0 2.684a3 3 0 110-2.684m0 2.684l6.632 3.316m-6.632-6l6.632-3.316m0 0a3 3 0 105.367-2.684 3 3 0 00-5.367 2.684zm0 9.316a3 3 0 105.368 2.684 3 3 0 00-5.368-2.684z" />
                     </svg>
@@ -526,11 +526,27 @@
                 <button onclick="closeModal('modal-menu'); openAddStation()" class="w-full text-left px-3.5 py-3 rounded-xl bg-slate-950 border border-slate-800 hover:border-cyan-500/50 text-sm font-semibold">➕ Añadir emisora</button>
                 <button onclick="openSync()" class="w-full text-left px-3.5 py-3 rounded-xl bg-slate-950 border border-slate-800 hover:border-cyan-500/50 text-sm font-semibold">📲 Pasar a otro dispositivo (QR / enlace)</button>
                 <button onclick="exportBackup()" class="w-full text-left px-3.5 py-3 rounded-xl bg-slate-950 border border-slate-800 hover:border-cyan-500/50 text-sm font-semibold">💾 Guardar copia de seguridad</button>
+                <button onclick="closeModal('modal-menu'); exportFavoritesM3u()" class="w-full text-left px-3.5 py-3 rounded-xl bg-slate-950 border border-slate-800 hover:border-cyan-500/50 text-sm font-semibold">📄 Exportar favoritas (.m3u)</button>
                 <button onclick="document.getElementById('import-file').click()" class="w-full text-left px-3.5 py-3 rounded-xl bg-slate-950 border border-slate-800 hover:border-cyan-500/50 text-sm font-semibold">📂 Cargar copia de seguridad</button>
                 <button onclick="closeModal('modal-menu'); restoreDefaultStations()" class="w-full text-left px-3.5 py-3 rounded-xl bg-slate-950 border border-slate-800 hover:border-rose-500/50 text-sm font-semibold text-rose-300">↺ Restaurar lista original</button>
             </div>
             <p id="app-version" class="text-center text-[11px] text-slate-500 mt-3 select-all"></p>
             <input type="file" id="import-file" accept="application/json,.json" class="hidden" onchange="importBackup(this.files[0]); this.value='';">
+        </div>
+    </div>
+
+    <!-- MODAL: COMPARTIR / EXPORTAR EMISORA -->
+    <div id="modal-share" class="hidden fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-end sm:items-center justify-center p-4" onclick="if (event.target === this) closeModal('modal-share')">
+        <div class="bg-slate-900 border border-slate-800 w-full max-w-sm rounded-2xl p-5 shadow-2xl">
+            <div class="flex items-center justify-between mb-3">
+                <h3 id="share-title" class="text-base font-bold text-white truncate pr-2">Compartir emisora</h3>
+                <button onclick="closeModal('modal-share')" class="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800">✕</button>
+            </div>
+            <div class="space-y-1.5">
+                <button onclick="closeModal('modal-share'); shareStation()" class="w-full text-left px-3.5 py-3 rounded-xl bg-slate-800/60 hover:bg-slate-800 text-sm font-semibold text-slate-100">🔗 Compartir enlace<span class="block text-xs font-normal text-slate-400">Para que otra persona la abra en Mi Radio FM</span></button>
+                <button onclick="closeModal('modal-share'); exportStationM3u(currentStationId)" class="w-full text-left px-3.5 py-3 rounded-xl bg-slate-800/60 hover:bg-slate-800 text-sm font-semibold text-slate-100">📄 Exportar como .m3u<span class="block text-xs font-normal text-slate-400">Para VLC, otro reproductor o importarla en Mi Radio FM</span></button>
+                <button onclick="closeModal('modal-share'); copyStationStream(currentStationId)" class="w-full text-left px-3.5 py-3 rounded-xl bg-slate-800/60 hover:bg-slate-800 text-sm font-semibold text-slate-100">📋 Copiar la dirección del stream</button>
+            </div>
         </div>
     </div>
 
@@ -937,7 +953,7 @@
         const NATIVE = typeof window.AndroidRadio !== 'undefined';
         function nativeCall(fn, ...args) { try { return window.AndroidRadio[fn](...args); } catch (e) { return null; } }
         // Versión de la web (súbela a la vez que la caché de sw.js). En la app de Android se añade la versión del APK.
-        const APP_VERSION = '46';
+        const APP_VERSION = '47';
         function paintAppVersion() {
             const el = document.getElementById('app-version'); if (!el) return;
             const apk = NATIVE ? nativeCall('appVersion') : null;
@@ -3757,6 +3773,60 @@
         // =========================================================================
         // 15. COMPARTIR EMISORA
         // =========================================================================
+        // ---- Exportar emisoras a .m3u (formato de VLC; Mi Radio FM también lo importa) ----
+        function saveTextFile(name, mime, text, okMsg) {
+            const fname = name.replace(/[\\/:*?"<>|]+/g, ' ').replace(/\s+/g, ' ').trim() || 'emisora';
+            if (NATIVE) {
+                const ok = nativeCall('saveFile', fname, mime, text);
+                showToast(ok ? okMsg + ' Está en Descargas.' : 'No se pudo guardar el archivo.', ok ? 'info' : 'error');
+                return;
+            }
+            const a = document.createElement('a');
+            a.href = URL.createObjectURL(new Blob([text], { type: mime }));
+            a.download = fname;
+            document.body.appendChild(a); a.click();
+            setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1500);
+            showToast(okMsg, 'info');
+        }
+        function stationStreamUrl(st) {
+            // Si está sonando, la dirección que funciona ahora mismo va primero
+            const playingUrl = (st.id === currentStationId && streamCandidates.length) ? streamCandidates.find(u => /^https?:/i.test(u)) : '';
+            return [playingUrl, ...nativeUrls(st)].find(u => u && /^https?:\/\//i.test(u)) || '';
+        }
+        function m3uEntry(st) {
+            const url = stationStreamUrl(st);
+            if (!url) return null;
+            const logo = nativeLogo(st);
+            const attrs = (logo ? ` tvg-logo="${logo.replace(/"/g, '')}"` : '') + (st.genre ? ` group-title="${String(st.genre).replace(/"/g, '')}"` : '');
+            return `#EXTINF:-1${attrs},${String(st.name).replace(/[\r\n]+/g, ' ')}\r\n${url}`;
+        }
+        function exportStationM3u(id) {
+            const st = findStation(id);
+            if (!st) { showToast('Pon primero una emisora para exportarla.', 'info'); return; }
+            const entry = m3uEntry(st);
+            if (!entry) { showToast('Todavía no tengo la dirección de esta emisora. Ponla un momento y vuelve a probar.', 'error'); return; }
+            saveTextFile(st.name + '.m3u', 'audio/x-mpegurl', '#EXTM3U\r\n' + entry + '\r\n', `«${st.name}» exportada como .m3u.`);
+        }
+        function exportFavoritesM3u() {
+            const favs = sortFavorites(stations.filter(st => st.favorite));
+            const entries = favs.map(m3uEntry).filter(Boolean);
+            if (!entries.length) { showToast('No tienes favoritas con dirección para exportar.', 'info'); return; }
+            saveTextFile('Mis favoritas Mi Radio FM.m3u', 'audio/x-mpegurl', '#EXTM3U\r\n#PLAYLIST:Mis favoritas\r\n' + entries.join('\r\n') + '\r\n', `${entries.length} favoritas exportadas como .m3u.`);
+        }
+        async function copyStationStream(id) {
+            const st = findStation(id);
+            const url = st && stationStreamUrl(st);
+            if (!url) { showToast('Todavía no tengo la dirección de esta emisora. Ponla un momento y vuelve a probar.', 'error'); return; }
+            try { await navigator.clipboard.writeText(url); showToast('Dirección copiada: ' + url, 'info'); }
+            catch (e) { prompt('Copia la dirección del stream:', url); }
+        }
+        function openShareMenu() {
+            const st = findStation(currentStationId);
+            if (!st) { showToast('Pon primero una emisora para compartirla o exportarla.', 'info'); return; }
+            document.getElementById('share-title').textContent = st.name;
+            openModal('modal-share');
+        }
+
         async function shareStation() {
             const st = findStation(currentStationId);
             if (!st) { showToast('Pon primero una emisora para compartirla.', 'info'); return; }

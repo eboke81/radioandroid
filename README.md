@@ -6,7 +6,7 @@ Reproductor de radio online para el móvil y el ordenador, con más de 60 emisor
 
 👉 **Escúchala aquí:** https://eboke81.github.io/radioandroid/
 
-**Versión actual: 46** · ☕ [Apoya el proyecto en Ko-fi](https://ko-fi.com/eboke) o en [Buy Me a Coffee](https://buymeacoffee.com/eboke)
+**Versión actual: 47** · ☕ [Apoya el proyecto en Ko-fi](https://ko-fi.com/eboke) o en [Buy Me a Coffee](https://buymeacoffee.com/eboke)
 
 ---
 
@@ -20,6 +20,7 @@ Reproductor de radio online para el móvil y el ordenador, con más de 60 emisor
 - **Buscador** que encuentra emisoras de todas las categorías, también las locales.
 - **Añadir tus propias emisoras** con nombre, categoría, dirección del stream (MP3, AAC o M3U8), logo y color. Si pegas la dirección de una lista .pls o .m3u, la app saca la emisión de dentro.
 - **📂 Importar desde archivos .m3u / .m3u8 / .pls** (los de VLC, Winamp…): uno o muchos a la vez, o arrastrándolos a la ventana en el ordenador. Con un solo archivo se abre el formulario para revisarlo antes de guardar. No duplica las que ya tienes.
+- **📄 Exportar a .m3u**: cualquier emisora por separado (botón compartir → *Exportar como .m3u*) o todas tus favoritas de golpe (menú ⋮ → *Exportar favoritas*). Se abren con VLC u otro reproductor, y llevan el nombre y el logo para volver a importarlas en Mi Radio FM. También puedes copiar la dirección del stream.
 - **✏️ Editar tus emisoras**: cambia nombre, dirección, género, color y **portada**, poniendo la dirección de una imagen o eligiendo una foto del móvil o del PC.
 - **Logos de las emisoras**: incrustados en la app para las principales, y descargados automáticamente para el resto.
 
@@ -162,6 +163,7 @@ Compartirla con tus amigos también ayuda muchísimo 🙌
 
 ## 📝 Novedades recientes
 
+- **Versión 47**: exportar emisoras sueltas o todas las favoritas a .m3u, y copiar la dirección del stream.
 - **Versión 46**: icono nuevo, más sencillo, también como logo dentro de la app.
 - **Versión 43**: al abrir la app ya no suena sola; deja preparada la última emisora para darle al ▶.
 - **Versión 42**: botón ☕ en la cabecera, junto al temporizador.
