@@ -403,6 +403,7 @@
                 <span id="pg-cur" class="w-9 text-right">0:00</span>
                 <input type="range" id="pg-seek" min="0" max="100" step="0.1" value="0" class="vol-slider flex-1" aria-label="Posición de la canción">
                 <span id="pg-dur" class="w-9">0:00</span>
+                <button id="pg-speed" onclick="openModal('modal-speed')" title="Velocidad de reproducción" aria-label="Velocidad de reproducción" class="px-2 py-1 rounded-md bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold">1×</button>
             </div>
             <div id="dock-row2" class="mt-3 pt-2.5 border-t border-slate-800/80 flex items-center justify-between gap-1.5">
                 <div id="dock-nav" class="flex items-center gap-1">
@@ -560,6 +561,18 @@
                 <button onclick="closeModal('modal-share'); exportStationM3u(currentStationId)" class="w-full text-left px-3.5 py-3 rounded-xl bg-slate-800/60 hover:bg-slate-800 text-sm font-semibold text-slate-100">📄 Exportar como .m3u<span class="block text-xs font-normal text-slate-400">Para VLC, otro reproductor o importarla en Mi Radio FM</span></button>
                 <button onclick="closeModal('modal-share'); copyStationStream(currentStationId)" class="w-full text-left px-3.5 py-3 rounded-xl bg-slate-800/60 hover:bg-slate-800 text-sm font-semibold text-slate-100">📋 Copiar la dirección del stream</button>
             </div>
+        </div>
+    </div>
+
+    <!-- MODAL: VELOCIDAD (Mis MP3) -->
+    <div id="modal-speed" class="hidden fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-end sm:items-center justify-center p-4" onclick="if (event.target === this) closeModal('modal-speed')">
+        <div class="max-h-[88vh] overflow-y-auto overscroll-contain bg-slate-900 border border-slate-800 w-full max-w-sm rounded-2xl p-5 shadow-2xl">
+            <div class="flex items-center justify-between mb-3">
+                <h3 class="text-base font-bold text-white">Velocidad</h3>
+                <button onclick="closeModal('modal-speed')" class="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800" aria-label="Cerrar">✕</button>
+            </div>
+            <div id="speed-options" class="grid grid-cols-4 gap-2"></div>
+            <p class="text-xs text-slate-500 mt-3">Solo para Mis MP3. La voz mantiene su tono.</p>
         </div>
     </div>
 
@@ -966,7 +979,7 @@
         const NATIVE = typeof window.AndroidRadio !== 'undefined';
         function nativeCall(fn, ...args) { try { return window.AndroidRadio[fn](...args); } catch (e) { return null; } }
         // Versión de la web (súbela a la vez que la caché de sw.js). En la app de Android se añade la versión del APK.
-        const APP_VERSION = '51';
+        const APP_VERSION = '54';
         function paintAppVersion() {
             const el = document.getElementById('app-version'); if (!el) return;
             const apk = NATIVE ? nativeCall('appVersion') : null;
@@ -978,7 +991,9 @@
         const localEl = document.getElementById('local-engine');
         // En la app de Android, Mis MP3 suenan en el reproductor nativo (notificación, segundo plano,
         // auricular…). nlEl imita un <audio> para que el resto del código no note la diferencia.
-        const nlEl = NATIVE ? (() => {
+        // Solo si el APK instalado ya sabe tocar MP3 (los APK antiguos no)
+        const NATIVE_LOCAL = NATIVE && typeof window.AndroidRadio.playLocal === 'function';
+        const nlEl = NATIVE_LOCAL ? (() => {
             const el = new EventTarget();
             let pos = 0, dur = NaN, paused = true, src = '';
             const fire = t => el.dispatchEvent(new Event(t));
@@ -4473,7 +4488,7 @@
         idbHandles('readonly', st => st.get('musicDir')).then(h => { savedDirHandle = h || null; if (currentTab === 'mp3') renderAllLists(); });
 
         async function pickMusicFolder() {
-            if (!canPickDir) { document.getElementById('mp3-folder-input').click(); return; }
+            if (!canPickDir) { document.getElementById(NATIVE ? 'mp3-files-input' : 'mp3-folder-input').click(); return; }
             try {
                 const dir = await window.showDirectoryPicker({ mode: 'read', id: 'mi-radio-musica' });
                 savedDirHandle = dir;
@@ -4672,18 +4687,33 @@
         // ---- Volver a enlazar los archivos (al reabrir la app no hay acceso a ellos) ----
         let afterFilesReady = null;
         const filesAttached = () => mp3Tracks.length && mp3Tracks.every(t => t.file);
+        let nativeFolderJustLinked = false;
         async function ensureFiles(then) {
             if (filesAttached()) { then(); return; }
             afterFilesReady = then;
+            // App de Android: se elige la carpeta de música una vez y Android la recuerda
+            if (NATIVE_LOCAL && !nativeFolderJustLinked) {
+                showToast('Elige la carpeta donde tienes tu música. Solo hace falta una vez.', 'info');
+                nativeCall('pickMusicFolder');
+                return;
+            }
             if (savedDirHandle) {
                 try {
                     const perm = await savedDirHandle.requestPermission({ mode: 'read' });
                     if (perm === 'granted') { await loadFromDirHandle(savedDirHandle, true); return; }
                 } catch (e) {}
             }
-            showToast('Para escuchar tus MP3, vuelve a elegir la carpeta (solo lee las canciones nuevas).', 'info');
-            if (canPickDir) pickMusicFolder(); else document.getElementById('mp3-folder-input').click();
+            showToast(NATIVE ? 'Para escuchar tus MP3, vuelve a elegir las canciones (solo lee las nuevas).' : 'Para escuchar tus MP3, vuelve a elegir la carpeta (solo lee las canciones nuevas).', 'info');
+            if (canPickDir) pickMusicFolder(); else document.getElementById(NATIVE ? 'mp3-files-input' : 'mp3-folder-input').click();
         }
+
+        window.onNativeFolder = n => {
+            if (n === null) { showToast('Buscando tus canciones en la carpeta…', 'info'); return; }
+            if (n < 0) { afterFilesReady = null; hideToast(); return; }
+            showToast(n ? `${n} canciones enlazadas. Ya no hará falta volver a elegirlas.` : 'No he encontrado música en esa carpeta.', n ? 'info' : 'error');
+            const fn = afterFilesReady; afterFilesReady = null;
+            if (fn) { nativeFolderJustLinked = true; try { fn(); } finally { nativeFolderJustLinked = false; } }
+        };
 
         function clearMp3Library() {
             Object.values(albumCovers).forEach(u => { try { URL.revokeObjectURL(u); } catch (e) {} });
@@ -4928,7 +4958,7 @@
                 box.innerHTML = loaders + `<div class="mt-6 p-6 rounded-2xl bg-slate-900/60 border border-slate-800 text-sm text-slate-400 leading-relaxed">
                     <p class="font-bold text-white mb-1">Escucha tus propios MP3</p>
                     <p>Elige canciones sueltas o una carpeta entera de tu dispositivo. La app lee sus etiquetas (título, artista, álbum, número de pista y carátula) y las ordena por artista y álbum.</p>
-                    <p class="mt-2 text-xs text-slate-500">Los archivos no se suben a ningún sitio: se reproducen directamente desde tu dispositivo.${canPickDir ? ' En este navegador la carpeta se recuerda para la próxima vez.' : (NATIVE ? ' En la app se recuerdan: siguen sonando con la app cerrada y desde el auricular.' : ' En el móvil tendrás que elegirlos de nuevo cada vez que abras la app.')}</p>
+                    <p class="mt-2 text-xs text-slate-500">Los archivos no se suben a ningún sitio: se reproducen directamente desde tu dispositivo.${canPickDir ? ' En este navegador la carpeta se recuerda para la próxima vez.' : (NATIVE_LOCAL ? ' En la app se recuerdan: siguen sonando con la app cerrada y desde el auricular.' : ' En el móvil tendrás que elegirlos de nuevo cada vez que abras la app.')}</p>
                 </div>`;
                 return;
             }
@@ -5444,10 +5474,30 @@
         const LAST_MODE_KEY = 'mi_radio_last_mode_v1';
         let pendingLocalResume = null;
         let lastPosSave = 0;
+        // Audios largos (podcasts, audiolibros…): se recuerda por dónde ibas en cada uno
+        const POS_KEY = 'mi_radio_mp3_pos_v1';
+        const LONG_AUDIO = 15 * 60;   // a partir de 15 minutos
+        let mp3Pos = {};
+        try { mp3Pos = JSON.parse(localStorage.getItem(POS_KEY) || '{}') || {}; } catch (e) {}
+        function savedPosFor(t) {
+            const p = t && mp3Pos[t.path];
+            const d = t && t.dur;
+            return p > 10 && (!d || p < d - 30) ? p : 0;
+        }
+        function rememberTrackPos(t, pos, dur) {
+            if (!t || !(dur >= LONG_AUDIO)) return;
+            if (pos >= dur - 30) delete mp3Pos[t.path];              // terminado: la próxima vez desde el principio
+            else if (pos > 10) mp3Pos[t.path] = Math.floor(pos);
+            else return;
+            const keys = Object.keys(mp3Pos);
+            if (keys.length > 300) keys.slice(0, keys.length - 300).forEach(k => delete mp3Pos[k]);
+            try { localStorage.setItem(POS_KEY, JSON.stringify(mp3Pos)); } catch (e) {}
+        }
         function saveLocalState(force) {
             if (!localMode || !mp3Queue[mp3Index]) return;
             if (!force && Date.now() - lastPosSave < 4000) return;
             lastPosSave = Date.now();
+            { const le = curLocal(), t = mp3Queue[mp3Index]; rememberTrackPos(t, le.currentTime || 0, isFinite(le.duration) ? le.duration : t.dur); }
             try {
                 localStorage.setItem(LAST_LOCAL_KEY, JSON.stringify({
                     path: mp3Queue[mp3Index].path,
@@ -5469,6 +5519,17 @@
             try { info = JSON.parse(localStorage.getItem(LAST_LOCAL_KEY) || 'null'); } catch (e) {}
             if (!info) return false;
             await libraryReady;
+            if (NATIVE_LOCAL && typeof window.AndroidRadio.localSaved === 'function') {
+                try {
+                    const ns = JSON.parse(nativeCall('localSaved') || 'null');
+                    const nt = ns && ns.key && mp3Tracks.find(x => localKey(x) === ns.key);
+                    if (nt) {
+                        if (!(info.queue || []).includes(nt.path)) info.queue = [nt.path];
+                        info.path = nt.path; info.pos = Math.floor(ns.pos || 0);
+                        rememberTrackPos(nt, ns.pos || 0, nt.dur);
+                    }
+                } catch (e) {}
+            }
             const t = mp3Tracks.find(x => x.path === info.path);
             if (!t) return false;
             pendingLocalResume = info;
@@ -5502,8 +5563,7 @@
                 let idx = mp3Queue.findIndex(t => t.path === info.path);
                 if (idx < 0) { mp3Queue = [byPath.get(info.path)].filter(Boolean); idx = 0; }
                 if (!mp3Queue.length) return;
-                if (NATIVE && playLocalTrack(idx, info.pos > 2 ? info.pos : 0)) return;
-                if (info.pos > 2) localEl.addEventListener('loadedmetadata', () => { try { localEl.currentTime = info.pos; } catch (e) {} }, { once: true });
+                playLocalTrack(idx, info.pos > 2 ? info.pos : 0);
             });
         }
 
@@ -5527,7 +5587,7 @@
             localEl.pause(); localEl.removeAttribute('src');
             nlEl._start();
             audioEl = nlEl;
-            nativeCall('playLocal', JSON.stringify({ queue, index: idx, pos: startPos || 0 }));
+            nativeCall('playLocal', JSON.stringify({ queue, index: idx, pos: startPos || 0, speed: localSpeed }));
             applyEq();
             localTrackUI(idx, true);
             setDockPlaybackState('loading');
@@ -5589,9 +5649,11 @@
         function playLocalTrack(i, startPos) {
             const t = mp3Queue[i];
             if (!t) return false;
+            if (startPos == null) startPos = savedPosFor(t);
+            if (startPos > 2) showToast(`Sigo donde lo dejaste (${fmtTime(startPos)})`, 'info');
             if (playLocalNative(i, startPos)) return true;
             if (audioEl === nlEl) audioEl = localEl;
-            if (!t.file) { ensureFiles(() => { const j = mp3Queue.findIndex(x => x.path === t.path); mp3Queue = mp3Queue.map(x => mp3Tracks.find(y => y.path === x.path) || x); playLocalTrack(j < 0 ? 0 : j); }); return; }
+            if (!t.file) { ensureFiles(() => { const j = mp3Queue.findIndex(x => x.path === t.path); mp3Queue = mp3Queue.map(x => mp3Tracks.find(y => y.path === x.path) || x); playLocalTrack(j < 0 ? 0 : j, startPos); }); return; }
             pendingLocalResume = null;
             mp3Index = i;
             // Contador de escuchas (para la lista "Las más escuchadas")
@@ -5623,6 +5685,8 @@
             if (eqEnabled) ensureEqGraph();
             if (eqCtx && eqCtx.state === 'suspended') eqCtx.resume();
             localEl.src = localUrl;
+            applyLocalSpeed();
+            if (startPos > 2) localEl.addEventListener('loadedmetadata', () => { try { localEl.currentTime = startPos; } catch (e) {} }, { once: true });
             localEl.play().catch(() => { wantPlaying = false; setDockPlaybackState('paused'); });
             showProgressBar(true);
             saveLocalState(true);
@@ -5681,7 +5745,7 @@
             pgSeek.style.background = `linear-gradient(90deg, #10b981 ${pgSeek.value}%, transparent ${pgSeek.value}%)`;
             pgSeek.style.borderRadius = '999px';
             if ('mediaSession' in navigator && navigator.mediaSession.setPositionState && isFinite(d) && d > 0) {
-                try { navigator.mediaSession.setPositionState({ duration: d, position: Math.min(c, d), playbackRate: 1 }); } catch (e) {}
+                try { navigator.mediaSession.setPositionState({ duration: d, position: Math.min(c, d), playbackRate: localSpeed || 1 }); } catch (e) {}
             }
         }
         ['timeupdate', 'loadedmetadata', 'durationchange'].forEach(t => [localEl, nlEl].filter(Boolean).forEach(el => el.addEventListener(t, paintProgress)));
@@ -5702,6 +5766,34 @@
                 navigator.mediaSession.setActionHandler('seekforward', d => { if (localMode) localEl.currentTime = Math.min(localEl.duration || 0, localEl.currentTime + (d.seekOffset || 10)); });
             } catch (e) {}
         }
+
+        // ---- Velocidad de reproducción (Mis MP3) ----
+        const SPEEDS = [0.25, 0.5, 0.75, 1, 1.25, 1.5, 1.75, 2];
+        const SPEED_KEY = 'mi_radio_speed_v1';
+        let localSpeed = 1;
+        try { const v = parseFloat(localStorage.getItem(SPEED_KEY)); if (SPEEDS.includes(v)) localSpeed = v; } catch (e) {}
+        const speedLabel = v => String(v).replace('.', ',') + '×';
+        function applyLocalSpeed() {
+            try { localEl.defaultPlaybackRate = localSpeed; localEl.playbackRate = localSpeed; localEl.preservesPitch = true; } catch (e) {}
+            if (nlEl && audioEl === nlEl) nativeCall('setRate', localSpeed);
+            const b = document.getElementById('pg-speed');
+            if (b) { b.textContent = speedLabel(localSpeed); b.classList.toggle('text-emerald-400', localSpeed !== 1); }
+        }
+        function setLocalSpeed(v) {
+            localSpeed = v;
+            try { localStorage.setItem(SPEED_KEY, String(v)); } catch (e) {}
+            applyLocalSpeed();
+            renderSpeedOptions();
+            closeModal('modal-speed');
+        }
+        function renderSpeedOptions() {
+            document.getElementById('speed-options').innerHTML = SPEEDS.map(v =>
+                `<button onclick="setLocalSpeed(${v})" class="py-2.5 rounded-xl text-sm font-bold ${v === localSpeed ? 'bg-emerald-500 text-black' : 'bg-slate-800 text-slate-200 hover:bg-slate-700'}">${speedLabel(v)}</button>`).join('');
+        }
+        renderSpeedOptions();
+        applyLocalSpeed();
+        // Al cambiar de canción el navegador vuelve a 1×: reaplicar
+        localEl.addEventListener('loadedmetadata', () => { if (localEl.playbackRate !== localSpeed) applyLocalSpeed(); });
 
         // =========================================================================
         // 23. ECUALIZADOR (Web Audio, 10 bandas) — solo Mis MP3
@@ -5730,7 +5822,7 @@
 
         // Se crea la primera vez que hace falta (requiere un toque del usuario)
         function ensureEqGraph() {
-            if (NATIVE) return true;           // en la app de Android lo hace Android
+            if (NATIVE_LOCAL) return true;     // en la app de Android lo hace Android
             if (eqCtx) return true;
             try {
                 const Ctx = window.AudioContext || window.webkitAudioContext;
@@ -5753,7 +5845,7 @@
         }
 
         function applyEq() {
-            if (NATIVE) { nativeCall('setEq', JSON.stringify({ on: eqEnabled, gains: eqGains })); return; }
+            if (NATIVE_LOCAL) { nativeCall('setEq', JSON.stringify({ on: eqEnabled, gains: eqGains })); return; }
             if (!eqCtx) return;
             const gains = eqEnabled ? eqGains : eqGains.map(() => 0);
             eqFilters.forEach((b, i) => b.gain.setTargetAtTime(gains[i], eqCtx.currentTime, 0.02));

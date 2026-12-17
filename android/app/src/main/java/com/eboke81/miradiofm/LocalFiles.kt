@@ -3,6 +3,7 @@ package com.eboke81.miradiofm
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.provider.DocumentsContract
 import android.provider.OpenableColumns
 import org.json.JSONArray
 import org.json.JSONObject
@@ -47,6 +48,47 @@ object LocalFiles {
             } catch (e: Exception) { }
         }
         ed.apply()
+    }
+
+    /**
+     * Carpeta de música elegida entera (un solo permiso que Android guarda para siempre).
+     * Recorre subcarpetas y apunta todas las canciones. Devuelve cuántas.
+     */
+    fun registerTree(c: Context, tree: Uri): Int {
+        val cr = c.contentResolver
+        try { cr.takePersistableUriPermission(tree, Intent.FLAG_GRANT_READ_URI_PERMISSION) } catch (e: Exception) { }
+        val ed = prefs(c).edit()
+        var n = 0
+        val pending = ArrayDeque<String>()
+        pending.add(DocumentsContract.getTreeDocumentId(tree))
+        val cols = arrayOf(
+            DocumentsContract.Document.COLUMN_DOCUMENT_ID,
+            DocumentsContract.Document.COLUMN_DISPLAY_NAME,
+            DocumentsContract.Document.COLUMN_MIME_TYPE,
+            DocumentsContract.Document.COLUMN_SIZE
+        )
+        while (pending.isNotEmpty()) {
+            val parent = pending.removeLast()
+            try {
+                cr.query(DocumentsContract.buildChildDocumentsUriUsingTree(tree, parent), cols, null, null, null)?.use { cur ->
+                    while (cur.moveToNext()) {
+                        val id = cur.getString(0)
+                        val name = cur.getString(1)
+                        val mime = cur.getString(2)
+                        val size = if (cur.isNull(3)) -1L else cur.getLong(3)
+                        if (id != null && name != null) {
+                            if (mime == DocumentsContract.Document.MIME_TYPE_DIR) pending.add(id)
+                            else if (isAudio(name, mime)) {
+                                ed.putString(key(name, size), DocumentsContract.buildDocumentUriUsingTree(tree, id).toString())
+                                n++
+                            }
+                        }
+                    }
+                }
+            } catch (e: Exception) { }
+        }
+        ed.apply()
+        return n
     }
 
     fun uri(c: Context, key: String): Uri? = prefs(c).getString(key, null)?.let { Uri.parse(it) }

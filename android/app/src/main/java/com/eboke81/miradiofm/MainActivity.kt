@@ -40,7 +40,27 @@ class MainActivity : ComponentActivity() {
         // Apuntar las canciones para que el reproductor nativo pueda tocarlas con la app cerrada
         uris?.toList()?.let { list ->
             val c = applicationContext
-            Thread { LocalFiles.register(c, list) }.start()
+            Thread {
+                LocalFiles.register(c, list)
+                RadioHub.toWeb("window.onNativeFilesRegistered&&window.onNativeFilesRegistered()")
+            }.start()
+        }
+    }
+
+    // Carpeta de música (Mis MP3): se elige una vez y Android la recuerda
+    private val folderPicker = registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { tree: Uri? ->
+        if (tree == null) { RadioHub.toWeb("window.onNativeFolder&&window.onNativeFolder(-1)"); return@registerForActivityResult }
+        val c = applicationContext
+        RadioHub.toWeb("window.onNativeFolder&&window.onNativeFolder(null)")   // buscando…
+        Thread {
+            val n = LocalFiles.registerTree(c, tree)
+            RadioHub.toWeb("window.onNativeFolder&&window.onNativeFolder($n)")
+        }.start()
+    }
+
+    fun pickMusicFolder() {
+        try { folderPicker.launch(null) } catch (e: Exception) {
+            RadioHub.toWeb("window.onNativeFolder&&window.onNativeFolder(-1)")
         }
     }
 

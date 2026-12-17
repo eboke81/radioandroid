@@ -6,7 +6,7 @@ Reproductor de radio online para el móvil y el ordenador, con más de 60 emisor
 
 👉 **Escúchala aquí:** https://eboke81.github.io/radioandroid/
 
-**Versión actual: 51** · ☕ [Apoya el proyecto en Ko-fi](https://ko-fi.com/eboke) o en [Buy Me a Coffee](https://buymeacoffee.com/eboke)
+**Versión actual: 54** · ☕ [Apoya el proyecto en Ko-fi](https://ko-fi.com/eboke) o en [Buy Me a Coffee](https://buymeacoffee.com/eboke)
 
 ---
 
@@ -164,6 +164,9 @@ Compartirla con tus amigos también ayuda muchísimo 🙌
 
 ## 📝 Novedades recientes
 
+- **Versión 54**: en audios largos (podcasts, audiolibros, más de 15 minutos) recuerda por dónde ibas en cada uno; y al abrir la app continúa justo donde lo dejaste aunque siguiera sonando con la app cerrada.
+- **Versión 53**: velocidad de reproducción en Mis MP3 (de 0,25× a 2×), con el botón junto a la barra de progreso.
+- **Versión 52**: en la app de Android, la carpeta de música se elige una sola vez y Android la recuerda.
 - **Versión 51** (con el APK nuevo): en la app de Android, Mis MP3 suenan como la radio: notificación con controles, siguen con la app cerrada, auricular y coche, y no hace falta volver a elegir las canciones cada vez.
 - **Versión 50**: más accesible: se puede usar con TalkBack y con el teclado (Tab, Intro, Esc), zoom con dos dedos, formularios con etiquetas y respeta "reducir animaciones".
 - **Versión 49**: el menú y otras ventanas ya no se cortan por arriba en móviles con pantalla más corta; se pueden desplazar.

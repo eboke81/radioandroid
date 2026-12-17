@@ -56,6 +56,7 @@ class PlaybackService : MediaLibraryService() {
     @Volatile var localMode = false
         private set
     private var localQueue: List<LocalTrack> = emptyList()
+    private var localSpeed = 1f
     private var lastPosSave = 0L
     private var eq: Equalizer? = null
     private var eqSession = C.AUDIO_SESSION_ID_UNSET
@@ -267,7 +268,10 @@ class PlaybackService : MediaLibraryService() {
 
     fun holdPause() { holding = true; player.pause() }
     fun holdResume() { holding = false; player.play() }
-    fun setRate(r: Float) { player.setPlaybackSpeed(r) }
+    fun setRate(r: Float) {
+        player.setPlaybackSpeed(r)
+        if (localMode) { localSpeed = r; Store.saveSpeed(this, r) }
+    }
     fun setVolume(v: Float) { player.volume = v; Store.saveVolume(this, v) }
 
     /** La web manda la canción que suena: se actualiza la notificación sin cortar el sonido. */
@@ -343,7 +347,9 @@ class PlaybackService : MediaLibraryService() {
         localQueue = kept
         Store.saveMode(this, "local")
         Store.saveLocalQueue(this, kept)
-        player.setPlaybackSpeed(1f)
+        localSpeed = o.optDouble("speed", 1.0).toFloat().coerceIn(0.25f, 2f)
+        Store.saveSpeed(this, localSpeed)
+        player.setPlaybackSpeed(localSpeed)
         player.setMediaItems(items, index, (o.optDouble("pos", 0.0) * 1000).toLong().coerceAtLeast(0))
         player.prepare()
         player.play()
@@ -368,6 +374,8 @@ class PlaybackService : MediaLibraryService() {
         localQueue = kept
         current = null
         RadioHub.currentId = null
+        localSpeed = Store.speed(this)
+        player.setPlaybackSpeed(localSpeed)
         applyEq(true)
         val pos = if (index == wanted) Store.localPos(this) else 0L
         return MediaSession.MediaItemsWithStartPosition(items, index.coerceIn(0, items.size - 1), pos)

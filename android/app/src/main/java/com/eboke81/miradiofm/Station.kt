@@ -77,6 +77,9 @@ object Store {
     fun localIndex(c: Context): Int = prefs(c).getInt("li", 0)
     fun localPos(c: Context): Long = prefs(c).getLong("lp", 0L)
 
+    fun saveSpeed(c: Context, v: Float) { prefs(c).edit().putFloat("speed", v).apply() }
+    fun speed(c: Context): Float = prefs(c).getFloat("speed", 1f)
+
     // ---- Ecualizador de Mis MP3 (10 bandas, en dB) ----
     fun saveEq(c: Context, json: String) { prefs(c).edit().putString("eq", json).apply() }
     fun eq(c: Context): String? = prefs(c).getString("eq", null)

@@ -51,6 +51,10 @@ class RadioBridge(private val act: MainActivity) {
         main.post { RadioHub.withService(c) { it.playLocal(json) } }
     }
 
+    /** Elegir la carpeta de música (una sola vez): así el reproductor nativo encuentra tus MP3. */
+    @JavascriptInterface
+    fun pickMusicFolder() { main.post { act.pickMusicFolder() } }
+
     @JavascriptInterface
     fun localPause() { main.post { RadioHub.service?.localPause() } }
 
@@ -69,6 +73,17 @@ class RadioBridge(private val act: MainActivity) {
     /** Estado de Mis MP3 en el reproductor nativo (para reengancharse al abrir la app). */
     @JavascriptInterface
     fun localState(): String = RadioHub.service?.localState() ?: "{\"active\":false}"
+
+    /** Lo último que sonó de Mis MP3 y por dónde iba (aunque el reproductor ya esté cerrado). */
+    @JavascriptInterface
+    fun localSaved(): String {
+        val c = act.applicationContext
+        if (Store.mode(c) != "local") return "null"
+        val q = Store.localQueue(c)
+        val i = Store.localIndex(c)
+        val t = q.getOrNull(i) ?: return "null"
+        return JSONObject().put("key", t.key).put("index", i).put("pos", Store.localPos(c) / 1000.0).toString()
+    }
 
     /** De una lista de canciones ("nombre|tamaño"), cuáles no se pueden tocar sin volver a elegirlas. */
     @JavascriptInterface
