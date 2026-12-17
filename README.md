@@ -6,7 +6,7 @@ Reproductor de radio online para el móvil y el ordenador, con más de 60 emisor
 
 👉 **Escúchala aquí:** https://eboke81.github.io/radioandroid/
 
-**Versión actual: 47** · ☕ [Apoya el proyecto en Ko-fi](https://ko-fi.com/eboke) o en [Buy Me a Coffee](https://buymeacoffee.com/eboke)
+**Versión actual: 49** · ☕ [Apoya el proyecto en Ko-fi](https://ko-fi.com/eboke) o en [Buy Me a Coffee](https://buymeacoffee.com/eboke)
 
 ---
 
@@ -163,6 +163,8 @@ Compartirla con tus amigos también ayuda muchísimo 🙌
 
 ## 📝 Novedades recientes
 
+- **Versión 49**: el menú y otras ventanas ya no se cortan por arriba en móviles con pantalla más corta; se pueden desplazar.
+- **Versión 48**: las actualizaciones llegan antes (también al volver a la app sin cerrarla).
 - **Versión 47**: exportar emisoras sueltas o todas las favoritas a .m3u, y copiar la dirección del stream.
 - **Versión 46**: icono nuevo, más sencillo, también como logo dentro de la app.
 - **Versión 43**: al abrir la app ya no suena sola; deja preparada la última emisora para darle al ▶.

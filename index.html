@@ -447,7 +447,7 @@
 
     <!-- MODAL: + AÑADIR EMISORA -->
     <div id="modal-add" class="hidden fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-end sm:items-center justify-center p-4">
-        <div class="bg-slate-900 border border-slate-800 w-full max-w-md rounded-2xl p-5 shadow-2xl">
+        <div class="max-h-[88vh] overflow-y-auto overscroll-contain bg-slate-900 border border-slate-800 w-full max-w-md rounded-2xl p-5 shadow-2xl">
             <div class="flex items-center justify-between mb-4">
                 <h3 id="add-title" class="text-base font-bold text-white">Añadir nueva emisora</h3>
                 <button onclick="closeModal('modal-add')" class="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800">✕</button>
@@ -510,7 +510,7 @@
 
     <!-- MODAL: MENÚ DE OPCIONES -->
     <div id="modal-menu" class="hidden fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-end sm:items-center justify-center p-4" onclick="if (event.target === this) closeModal('modal-menu')">
-        <div class="bg-slate-900 border border-slate-800 w-full max-w-sm rounded-2xl p-4 shadow-2xl">
+        <div class="max-h-[88vh] overflow-y-auto overscroll-contain bg-slate-900 border border-slate-800 w-full max-w-sm rounded-2xl p-4 shadow-2xl">
             <div class="flex items-center justify-between mb-2 px-1">
                 <h3 class="text-base font-bold text-white">Opciones</h3>
                 <button onclick="closeModal('modal-menu')" class="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800">✕</button>
@@ -537,7 +537,7 @@
 
     <!-- MODAL: COMPARTIR / EXPORTAR EMISORA -->
     <div id="modal-share" class="hidden fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-end sm:items-center justify-center p-4" onclick="if (event.target === this) closeModal('modal-share')">
-        <div class="bg-slate-900 border border-slate-800 w-full max-w-sm rounded-2xl p-5 shadow-2xl">
+        <div class="max-h-[88vh] overflow-y-auto overscroll-contain bg-slate-900 border border-slate-800 w-full max-w-sm rounded-2xl p-5 shadow-2xl">
             <div class="flex items-center justify-between mb-3">
                 <h3 id="share-title" class="text-base font-bold text-white truncate pr-2">Compartir emisora</h3>
                 <button onclick="closeModal('modal-share')" class="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800">✕</button>
@@ -552,7 +552,7 @@
 
     <!-- MODAL: APOYA EL PROYECTO -->
     <div id="modal-support" class="hidden fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-end sm:items-center justify-center p-4" onclick="if (event.target === this) closeModal('modal-support')">
-        <div class="bg-slate-900 border border-slate-800 w-full max-w-sm rounded-2xl p-5 shadow-2xl text-center">
+        <div class="max-h-[88vh] overflow-y-auto overscroll-contain bg-slate-900 border border-slate-800 w-full max-w-sm rounded-2xl p-5 shadow-2xl text-center">
             <div class="flex justify-end -mt-2 -mr-2"><button onclick="closeModal('modal-support')" class="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800">✕</button></div>
             <div class="text-4xl mb-2">☕📻</div>
             <h3 class="text-lg font-bold text-white mb-2">¿Te gusta Mi Radio FM?</h3>
@@ -713,7 +713,7 @@
 
     <!-- MODAL: TEMPORIZADOR DE APAGADO (SLEEP TIMER) -->
     <div id="modal-timer" class="hidden fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-end sm:items-center justify-center p-4">
-        <div class="bg-slate-900 border border-slate-800 w-full max-w-sm rounded-2xl p-5 shadow-2xl">
+        <div class="max-h-[88vh] overflow-y-auto overscroll-contain bg-slate-900 border border-slate-800 w-full max-w-sm rounded-2xl p-5 shadow-2xl">
             <div class="flex items-center justify-between mb-3">
                 <h3 class="text-base font-bold text-white">Temporizador de apagado</h3>
                 <button onclick="closeModal('modal-timer')" class="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800">✕</button>
@@ -953,7 +953,7 @@
         const NATIVE = typeof window.AndroidRadio !== 'undefined';
         function nativeCall(fn, ...args) { try { return window.AndroidRadio[fn](...args); } catch (e) { return null; } }
         // Versión de la web (súbela a la vez que la caché de sw.js). En la app de Android se añade la versión del APK.
-        const APP_VERSION = '47';
+        const APP_VERSION = '49';
         function paintAppVersion() {
             const el = document.getElementById('app-version'); if (!el) return;
             const apk = NATIVE ? nativeCall('appVersion') : null;
@@ -6492,7 +6492,21 @@
 
         // App instalable (PWA): registrar el service worker cuando se sirve por https
         if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
-            window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
+            const hadController = !!navigator.serviceWorker.controller;
+            window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').then(reg => {
+                // Al volver a la app (y cada 30 min) mira si hay una versión nueva
+                const check = () => reg.update().catch(() => {});
+                document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') check(); });
+                setInterval(check, 30 * 60 * 1000);
+            }).catch(() => {}));
+            let reloadingForUpdate = false;
+            navigator.serviceWorker.addEventListener('controllerchange', () => {
+                if (!hadController || reloadingForUpdate) return;   // primera instalación: no recargar
+                // En la app de Android la radio suena aparte, así que recargar no la corta
+                const safe = (NATIVE && !localMode) || !isPlaying;
+                if (safe) { reloadingForUpdate = true; location.reload(); }
+                else showToast('Hay una versión nueva de Mi Radio FM. Se aplicará la próxima vez que la abras.', 'info');
+            });
         }
     </script>
 </body>
