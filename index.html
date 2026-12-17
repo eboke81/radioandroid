@@ -2,7 +2,7 @@
 <html lang="es" class="dark">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="theme-color" content="#070b14">
     <meta name="mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-capable" content="yes">
@@ -48,12 +48,25 @@
 
         /* Animación de ecualizador de 3 barras */
         @keyframes eq-bar {
-            0%, 100% { height: 22%; }
-            50% { height: 92%; }
+            0%, 100% { transform: scaleY(0.24); }
+            50% { transform: scaleY(1); }
         }
+        .eq-bar-1, .eq-bar-2, .eq-bar-3 { height: 92%; transform-origin: bottom; }
         .eq-bar-1 { animation: eq-bar 0.72s ease-in-out infinite; }
         .eq-bar-2 { animation: eq-bar 0.50s ease-in-out infinite 0.18s; }
         .eq-bar-3 { animation: eq-bar 0.65s ease-in-out infinite 0.34s; }
+
+        /* Accesibilidad: se ve dónde está el foco al usar el teclado */
+        button:focus-visible, a:focus-visible, [role="button"]:focus-visible, input:focus-visible, select:focus-visible {
+            outline: 2px solid #22d3ee; outline-offset: 2px;
+        }
+        /* Si el móvil u ordenador tiene activado "reducir animaciones", todo quieto */
+        @media (prefers-reduced-motion: reduce) {
+            *, *::before, *::after {
+                animation-duration: .01ms !important; animation-iteration-count: 1 !important;
+                transition-duration: .01ms !important; scroll-behavior: auto !important;
+            }
+        }
 
         /* Marquesina suave cuando el texto de canción/programa es largo */
         @keyframes marquee-scroll {
@@ -146,7 +159,7 @@
         body.desktop.local-playing #btn-main-play { width: 46px; height: 46px; }
 
         /* Tarjetas en cuadrícula */
-        .tile .tile-play { opacity: 0; transform: translateY(8px); transition: all .2s ease; }
+        .tile .tile-play { opacity: 0; transform: translateY(8px); transition: opacity .2s ease, transform .2s ease; }
         .tile:hover .tile-play, .tile.active .tile-play { opacity: 1; transform: translateY(0); }
         .tile .tile-tools { opacity: 0; transition: opacity .2s ease; }
         .tile:hover .tile-tools, .tile .tile-tools.fav { opacity: 1; }
@@ -224,7 +237,7 @@
             <svg class="w-4 h-4 text-slate-500 absolute left-3.5 top-1/2 -translate-y-1/2" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
                 <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
             </svg>
-            <input type="text" id="search-box" placeholder="Buscar emisora o género..."
+            <input type="text" id="search-box" aria-label="Buscar emisora o género" placeholder="Buscar emisora o género..."
                 class="w-full bg-slate-900/90 border border-slate-800 rounded-xl pl-10 pr-4 py-2 text-sm text-slate-100 placeholder-slate-500 focus:outline-none focus:border-cyan-500/60 transition">
           </div>
           <button id="btn-mp3" onclick="setTab(currentTab === 'mp3' ? (lastRadioTab || 'favoritas') : 'mp3')" title="Mis MP3"
@@ -317,7 +330,7 @@
     </main>
 
     <!-- REPRODUCTOR INFERIOR FLOTANTE (GLASSMORPHISM + BORDE DINÁMICO) -->
-    <footer id="player-dock" class="fixed bottom-0 inset-x-0 z-40 bg-slate-950/90 backdrop-blur-xl rounded-t-3xl px-4 pt-3.5 pb-4 transition-all duration-300">
+    <footer id="player-dock" class="fixed bottom-0 inset-x-0 z-40 bg-slate-950/90 backdrop-blur-xl rounded-t-3xl px-4 pt-3.5 pb-4 transition duration-300">
         <div id="dock-inner" class="max-w-xl mx-auto">
             <!-- Fila Superior: Carátula/Logo Grande + Info en Vivo + Botón Grande Play/Pausa -->
             <div id="dock-row1" class="flex items-center gap-3.5">
@@ -357,7 +370,7 @@
                     </h2>
 
                     <!-- Contenedor Marquesina Canción / Programa -->
-                    <div id="now-playing-container" class="overflow-hidden mt-0.5 cursor-pointer" onclick="openHistory()" title="Ver canciones que han sonado">
+                    <div id="now-playing-container" role="button" tabindex="0" class="overflow-hidden mt-0.5 cursor-pointer" onclick="openHistory()" title="Ver canciones que han sonado">
                         <p id="dock-now-playing" class="text-xs font-semibold text-cyan-300 truncate">
                             Selecciona una emisora para escuchar
                         </p>
@@ -460,17 +473,17 @@
             <input type="file" id="playlist-file" multiple class="hidden" onchange="importPlaylistFiles(this.files); this.value='';">
             <form id="add-station-form" class="space-y-3.5">
                 <div>
-                    <label class="block text-xs font-semibold text-slate-300 mb-1">Nombre *</label>
+                    <label for="field-name" class="block text-xs font-semibold text-slate-300 mb-1">Nombre *</label>
                     <input type="text" id="field-name" required placeholder="Ej: Flaixbac"
                         class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3.5 py-2.5 text-sm text-white focus:outline-none focus:border-cyan-500">
                 </div>
                 <div>
-                    <label class="block text-xs font-semibold text-slate-300 mb-1">Género</label>
+                    <label for="field-genre" class="block text-xs font-semibold text-slate-300 mb-1">Género</label>
                     <input type="text" id="field-genre" placeholder="Ej: Éxitos / Pop"
                         class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3.5 py-2.5 text-sm text-white focus:outline-none focus:border-cyan-500">
                 </div>
                 <div>
-                    <label class="block text-xs font-semibold text-slate-300 mb-1">Categoría</label>
+                    <label for="field-category" class="block text-xs font-semibold text-slate-300 mb-1">Categoría</label>
                     <select id="field-category"
                         class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3.5 py-2.5 text-sm text-white focus:outline-none focus:border-cyan-500">
                         <option value="musicales">Musical</option>
@@ -479,13 +492,13 @@
                     </select>
                 </div>
                 <div>
-                    <label class="block text-xs font-semibold text-slate-300 mb-1">URL del stream (MP3, AAC o M3U8) *</label>
+                    <label for="field-url" class="block text-xs font-semibold text-slate-300 mb-1">URL del stream (MP3, AAC o M3U8) *</label>
                     <input type="url" id="field-url" required placeholder="https://..."
                         class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3.5 py-2.5 text-sm text-white focus:outline-none focus:border-cyan-500">
                 </div>
                 <div class="grid grid-cols-3 gap-2.5">
                     <div class="col-span-2">
-                        <label class="block text-xs font-semibold text-slate-300 mb-1">Logo / portada (opcional)</label>
+                        <label for="field-logo" class="block text-xs font-semibold text-slate-300 mb-1">Logo / portada (opcional)</label>
                         <div class="flex gap-2 items-center">
                             <div id="logo-preview" class="w-[42px] h-[42px] shrink-0 rounded-xl bg-slate-950 border border-slate-700 overflow-hidden flex items-center justify-center text-slate-600 text-lg">🖼️</div>
                             <input type="text" id="field-logo" placeholder="https://.../logo.png" oninput="logoFieldChanged()"
@@ -495,7 +508,7 @@
                         <input type="file" id="logo-file" accept="image/*" class="hidden" onchange="pickLogoImage(this.files[0]); this.value='';">
                     </div>
                     <div>
-                        <label class="block text-xs font-semibold text-slate-300 mb-1">Color</label>
+                        <label for="field-color" class="block text-xs font-semibold text-slate-300 mb-1">Color</label>
                         <input type="color" id="field-color" value="#2563eb"
                             class="w-full h-[42px] bg-slate-950 border border-slate-700 rounded-xl p-1 cursor-pointer">
                     </div>
@@ -588,7 +601,7 @@
                 <p class="px-1 text-xs font-bold text-slate-300 mb-1.5">¿Estás en el dispositivo que recibe?</p>
                 <p class="px-1 text-[11px] text-slate-500 mb-2">Si al abrir el enlace no se cargó (por ejemplo, se abrió en el navegador en vez de en la app instalada), pégalo aquí:</p>
                 <div class="flex gap-2">
-                    <input id="sync-input" type="text" placeholder="Pega aquí el enlace" class="min-w-0 flex-1 bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-cyan-500">
+                    <input id="sync-input" type="text" aria-label="Enlace para pasar a otro dispositivo" placeholder="Pega aquí el enlace" class="min-w-0 flex-1 bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-cyan-500">
                     <button onclick="receiveSyncFromInput()" class="px-3 rounded-xl bg-emerald-500 text-black text-xs font-extrabold">Cargar</button>
                 </div>
             </div>
@@ -953,7 +966,7 @@
         const NATIVE = typeof window.AndroidRadio !== 'undefined';
         function nativeCall(fn, ...args) { try { return window.AndroidRadio[fn](...args); } catch (e) { return null; } }
         // Versión de la web (súbela a la vez que la caché de sw.js). En la app de Android se añade la versión del APK.
-        const APP_VERSION = '49';
+        const APP_VERSION = '50';
         function paintAppVersion() {
             const el = document.getElementById('app-version'); if (!el) return;
             const apk = NATIVE ? nativeCall('appVersion') : null;
@@ -1477,7 +1490,7 @@
             const accentColor = station.color || '#2563eb';
 
             return `
-                <div onclick="playStation('${station.id}')"
+                <div role="button" tabindex="0" aria-label="Escuchar ${escapeHTML(station.name).replace(/"/g, '&quot;')}" onclick="playStation('${station.id}')"
                      style="${isActive ? `border-color: ${accentColor}; background: linear-gradient(90deg, ${accentColor}20, rgba(15, 23, 42, 0.92));` : ''}"
                      class="group flex items-center justify-between gap-3 p-3 rounded-2xl bg-slate-900/85 border border-slate-800/90 hover:border-slate-700 transition cursor-pointer active:scale-[0.99]">
                     
@@ -1657,6 +1670,30 @@
             nativeCall('setFavorites', JSON.stringify(favs));
         }
         // Botón "atrás" de Android: cerrar ventanas abiertas antes de salir
+        // ---- Accesibilidad: lo pulsable que no es <button> se puede usar con teclado y TalkBack ----
+        function a11yEnhance() {
+            document.querySelectorAll('[onclick]:not(button):not(a):not(input):not(select):not(textarea):not(label)').forEach(el => {
+                const oc = (el.getAttribute('onclick') || '').trim();
+                if (oc === 'event.stopPropagation()' || oc.startsWith('if (event.target === this)')) return; // contenedores y fondos de ventana
+                if (!el.hasAttribute('role')) el.setAttribute('role', 'button');
+                if (!el.hasAttribute('tabindex')) el.tabIndex = 0;
+                if (!el.hasAttribute('aria-label') && el.title && !el.textContent.trim().replace(/[^\p{L}\p{N}]/gu, '')) el.setAttribute('aria-label', el.title);
+            });
+        }
+        let a11yQueued = false;
+        new MutationObserver(() => {
+            if (a11yQueued) return; a11yQueued = true;
+            requestAnimationFrame(() => { a11yQueued = false; a11yEnhance(); });
+        }).observe(document.documentElement, { childList: true, subtree: true });
+        document.addEventListener('keydown', e => {
+            const el = e.target;
+            if ((e.key === 'Enter' || e.key === ' ') && el && el.getAttribute && el.getAttribute('role') === 'button' && !/^(BUTTON|A|INPUT|SELECT|TEXTAREA)$/.test(el.tagName)) {
+                e.preventDefault(); el.click();
+            } else if (e.key === 'Escape' && !/^(INPUT|TEXTAREA|SELECT)$/.test((el && el.tagName) || '')) {
+                if (window.nativeBack && window.nativeBack()) e.preventDefault();
+            }
+        });
+
         window.nativeBack = () => {
             const open = [...document.querySelectorAll('[id^="modal-"]')].find(m => !m.classList.contains('hidden'));
             if (open) { closeModal(open.id); return true; }
@@ -2799,7 +2836,7 @@
             const v = currentLogoValue();
             const box = document.getElementById('logo-preview');
             box.innerHTML = v && /^(https?:|data:image)/i.test(v)
-                ? `<img src="${v.replace(/"/g, '&quot;')}" class="w-full h-full object-cover" onerror="this.replaceWith(document.createTextNode('⚠️'))">`
+                ? `<img alt="" src="${v.replace(/"/g, '&quot;')}" class="w-full h-full object-cover" onerror="this.replaceWith(document.createTextNode('⚠️'))">`
                 : '🖼️';
         }
         function logoFieldChanged() {
@@ -3113,7 +3150,7 @@
                 return `
                 <div class="flex items-center gap-3 p-2.5 rounded-xl bg-slate-950 border border-slate-800">
                     <div class="w-11 h-11 rounded-lg overflow-hidden bg-slate-800 shrink-0 flex items-center justify-center text-slate-500 text-lg">
-                        ${h.img ? `<img src="${escapeHTML(h.img)}" class="w-full h-full object-cover" onerror="this.outerHTML='♪'">` : '♪'}
+                        ${h.img ? `<img alt="" src="${escapeHTML(h.img)}" class="w-full h-full object-cover" onerror="this.outerHTML='♪'">` : '♪'}
                     </div>
                     <div class="min-w-0 flex-1">
                         <p class="text-sm font-bold text-white truncate">${escapeHTML(h.t)}</p>
@@ -3894,7 +3931,7 @@
                 return `
                 <div class="flex items-center gap-3 p-2.5 rounded-xl bg-slate-950 border border-slate-800">
                     <div class="w-11 h-11 rounded-lg overflow-hidden bg-slate-800 shrink-0 flex items-center justify-center text-rose-400 text-lg">
-                        ${h.img ? `<img src="${escapeHTML(h.img)}" class="w-full h-full object-cover" onerror="this.outerHTML='♥'">` : '♥'}
+                        ${h.img ? `<img alt="" src="${escapeHTML(h.img)}" class="w-full h-full object-cover" onerror="this.outerHTML='♥'">` : '♥'}
                     </div>
                     <div class="min-w-0 flex-1">
                         <p class="text-sm font-bold text-white truncate">${escapeHTML(h.t)}</p>
@@ -4040,7 +4077,7 @@
             const playingThis = isActive && (isPlaying || wantPlaying);
             const showOrder = currentTab === 'favoritas' && !searchFilter.trim() && station.favorite;
             return `
-                <div onclick="${playingThis ? 'togglePlayPause()' : `playStation('${station.id}')`}"
+                <div role="button" tabindex="0" aria-label="${playingThis ? 'Pausar' : 'Escuchar'} ${escapeHTML(station.name).replace(/"/g, '&quot;')}" onclick="${playingThis ? 'togglePlayPause()' : `playStation('${station.id}')`}"
                      class="tile ${isActive ? 'active' : ''} group relative p-3 rounded-xl ${isActive ? 'bg-slate-800/90' : 'bg-slate-900/50 hover:bg-slate-800/70'} transition cursor-pointer">
                     <div class="relative aspect-square rounded-lg overflow-hidden shadow-xl mb-3 bg-slate-800">
                         ${getStationArtworkHTML(station)}
@@ -4155,7 +4192,7 @@
             document.getElementById('np-history').innerHTML = songHistory.slice(0, 8).map(h => `
                 <div class="flex items-center gap-2.5 p-1.5 rounded-lg hover:bg-white/5">
                     <div class="w-9 h-9 rounded-md overflow-hidden bg-slate-800 shrink-0 flex items-center justify-center text-slate-500 text-sm">
-                        ${h.img ? `<img src="${escapeHTML(h.img)}" class="w-full h-full object-cover" onerror="this.outerHTML='♪'">` : '♪'}
+                        ${h.img ? `<img alt="" src="${escapeHTML(h.img)}" class="w-full h-full object-cover" onerror="this.outerHTML='♪'">` : '♪'}
                     </div>
                     <div class="min-w-0 flex-1">
                         <p class="text-xs font-semibold text-slate-200 truncate">${escapeHTML(h.t)}</p>
@@ -4957,7 +4994,7 @@
                     <span class="ml-auto self-center text-[11px] text-slate-500">${list.length} ${list.length === 1 ? 'canción' : 'canciones'}${total ? ' · ' + fmtDur(total) : ''}</span>
                 </div>
                 <div class="space-y-0.5">` + shown.map((t, i) => `
-                    <div role="button" onclick="playMp3At(${i})" class="w-full flex items-center gap-3 p-2 rounded-lg text-left cursor-pointer ${t.id === curId ? 'bg-slate-800/90' : 'hover:bg-slate-800/50'}">
+                    <div role="button" tabindex="0" onclick="playMp3At(${i})" class="w-full flex items-center gap-3 p-2 rounded-lg text-left cursor-pointer ${t.id === curId ? 'bg-slate-800/90' : 'hover:bg-slate-800/50'}">
                         <span class="w-6 text-right text-xs ${t.id === curId ? 'text-emerald-400' : 'text-slate-500'} shrink-0">${t.id === curId ? '♫' : (inPl ? i + 1 : (t.trackNo || ''))}</span>
                         <div class="w-10 h-10 rounded-md overflow-hidden shrink-0">${coverHTML(t.coverUrl)}</div>
                         <div class="min-w-0 flex-1">
@@ -4966,9 +5003,9 @@
                         </div>
                         <span class="text-[11px] tabular-nums text-slate-500 shrink-0">${fmtDur(t.dur)}</span>
                         ${inPl && !plSorted ? `<span class="flex flex-col shrink-0">
-                            <span onclick="event.stopPropagation(); plMove(${i}, -1)" class="px-1.5 text-slate-500 hover:text-white text-xs leading-none py-0.5">▲</span>
-                            <span onclick="event.stopPropagation(); plMove(${i}, 1)" class="px-1.5 text-slate-500 hover:text-white text-xs leading-none py-0.5">▼</span></span>` : ''}
-                        <span onclick="event.stopPropagation(); ${inPl ? `plRemoveAt(${i})` : `openAddToPlaylist(['${t.id}'])`}" title="${inPl ? 'Quitar de la lista' : 'Añadir a una lista'}" class="shrink-0 w-8 h-8 flex items-center justify-center rounded-full text-slate-400 hover:text-white hover:bg-slate-700 text-base">${inPl ? '✕' : '＋'}</span>
+                            <span role="button" tabindex="0" onclick="event.stopPropagation(); plMove(${i}, -1)" class="px-1.5 text-slate-500 hover:text-white text-xs leading-none py-0.5">▲</span>
+                            <span role="button" tabindex="0" onclick="event.stopPropagation(); plMove(${i}, 1)" class="px-1.5 text-slate-500 hover:text-white text-xs leading-none py-0.5">▼</span></span>` : ''}
+                        <span role="button" tabindex="0" onclick="event.stopPropagation(); ${inPl ? `plRemoveAt(${i})` : `openAddToPlaylist(['${t.id}'])`}" title="${inPl ? 'Quitar de la lista' : 'Añadir a una lista'}" class="shrink-0 w-8 h-8 flex items-center justify-center rounded-full text-slate-400 hover:text-white hover:bg-slate-700 text-base">${inPl ? '✕' : '＋'}</span>
                     </div>`).join('') + `</div>` +
                 (list.length > 2000 ? `<p class="text-xs text-slate-500 p-3 text-center">Se muestran las primeras 2000. Usa el buscador para encontrar el resto.</p>` : '');
         }
@@ -5126,12 +5163,12 @@
                     ${cols.map(head).join('')}<span></span>
                 </div><!--STICKY-END-->
                 <div>` + shown.map((t, i) => `
-                    <div role="button" ${inPl && !plSorted && !tagMode ? `draggable="true" ondragstart="plDragStart(event, ${i})" ondragover="plDragOver(event, ${i})" ondrop="plDrop(event, ${i})" ondragend="plDragEnd()"` : ''}
+                    <div role="button" tabindex="0" ${inPl && !plSorted && !tagMode ? `draggable="true" ondragstart="plDragStart(event, ${i})" ondragover="plDragOver(event, ${i})" ondrop="plDrop(event, ${i})" ondragend="plDragEnd()"` : ''}
                         onclick="${tagMode ? `tagToggleRow('${t.id}')` : `playMp3At(${i})`}" class="group w-full grid gap-3 items-center px-2 py-1.5 rounded-lg text-left text-xs cursor-pointer ${tagMode && tagSel.has(t.id) ? 'bg-cyan-500/15' : t.id === curId ? 'bg-slate-800/90' : 'hover:bg-slate-800/50'}" style="${MP3_COLS}">
                         ${cols.map(c => cell(c, t, i)).join('')}
                         <span class="flex items-center justify-end gap-1 opacity-0 group-hover:opacity-100">
-                            <span onclick="event.stopPropagation(); ${inPl ? `plRemoveAt(${i})` : `openAddToPlaylist(['${t.id}'])`}" title="${inPl ? 'Quitar de la lista' : 'Añadir a una lista'}" class="text-slate-400 hover:text-white text-sm">${inPl ? '✕' : '＋'}</span>
-                            <span onclick="event.stopPropagation(); editOneTrack('${t.id}')" title="Editar etiquetas" class="text-slate-400 hover:text-cyan-300">✏️</span>
+                            <span role="button" tabindex="0" onclick="event.stopPropagation(); ${inPl ? `plRemoveAt(${i})` : `openAddToPlaylist(['${t.id}'])`}" title="${inPl ? 'Quitar de la lista' : 'Añadir a una lista'}" class="text-slate-400 hover:text-white text-sm">${inPl ? '✕' : '＋'}</span>
+                            <span role="button" tabindex="0" onclick="event.stopPropagation(); editOneTrack('${t.id}')" title="Editar etiquetas" class="text-slate-400 hover:text-cyan-300">✏️</span>
                         </span>
                     </div>`).join('') + `</div>` +
                 (list.length > 2000 ? `<p class="text-xs text-slate-500 p-3 text-center">Se muestran las primeras 2000. Usa el buscador para encontrar el resto.</p>` : '');
@@ -5269,7 +5306,7 @@
                     <button onclick="closeModal('modal-tags')" class="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800">✕</button>
                 </div>
                 <div class="flex gap-2 mb-3">
-                    <input id="new-pl-name" type="text" placeholder="Nueva lista: escribe su nombre" onkeydown="if(event.key==='Enter') addToPlaylist(null)" class="min-w-0 flex-1 bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-cyan-500">
+                    <input id="new-pl-name" type="text" aria-label="Nombre de la nueva lista" placeholder="Nueva lista: escribe su nombre" onkeydown="if(event.key==='Enter') addToPlaylist(null)" class="min-w-0 flex-1 bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-cyan-500">
                     <button onclick="addToPlaylist(null)" class="px-3 rounded-xl bg-emerald-500 text-black text-xs font-extrabold">Crear y añadir</button>
                 </div>
                 <div class="max-h-[50vh] overflow-y-auto space-y-1">${playlists.length ? playlists.map(p => `
@@ -5303,7 +5340,7 @@
                 const tr = playlistTracks(p.id);
                 const covers = [...new Set(tr.map(t => t.coverUrl).filter(Boolean))].slice(0, 4);
                 const art = covers.length >= 4
-                    ? `<div class="grid grid-cols-2 w-full h-full">${covers.map(c => `<img src="${c}" class="w-full h-full object-cover">`).join('')}</div>`
+                    ? `<div class="grid grid-cols-2 w-full h-full">${covers.map(c => `<img alt="" src="${c}" class="w-full h-full object-cover">`).join('')}</div>`
                     : covers.length ? coverHTML(covers[0]) : `<div class="w-full h-full flex items-center justify-center text-3xl bg-gradient-to-br ${smart ? 'from-emerald-700 to-slate-900' : 'from-indigo-700 to-slate-900'}">${smart ? p.icon : '🎶'}</div>`;
                 const dur = tr.reduce((a, t) => a + (t.dur || 0), 0);
                 return `<button onclick="openPlaylist('${p.id}')" class="${desk ? 'p-2.5 rounded-xl bg-slate-900/50 hover:bg-slate-800/70 text-left' : 'w-full flex items-center gap-3 p-2 rounded-xl hover:bg-slate-800/60 text-left'}">
@@ -5917,7 +5954,7 @@
         function tagSetCover(pic) {
             tagEditPic = pic;
             const box = document.getElementById('tag-cover');
-            box.innerHTML = pic ? `<img src="${URL.createObjectURL(pic.blob)}" class="w-full h-full object-cover">` : '<div class="w-full h-full flex items-center justify-center text-[11px] text-slate-500">Sin carátula</div>';
+            box.innerHTML = pic ? `<img alt="" src="${URL.createObjectURL(pic.blob)}" class="w-full h-full object-cover">` : '<div class="w-full h-full flex items-center justify-center text-[11px] text-slate-500">Sin carátula</div>';
         }
         async function saveTagEditor() {
             const multi = tagEditList.length > 1;
@@ -6424,7 +6461,7 @@
                         const t0 = row.g.tracks[0], r = row.r;
                         return `<tr class="border-t border-slate-800">
                         <td class="p-2 text-center"><input type="checkbox" class="online-cb" ${row.on ? 'checked' : ''} onchange="onlineRows[${i}].on=this.checked"></td>
-                        <td class="p-2"><div class="w-12 h-12 rounded overflow-hidden bg-slate-950">${(r.releases && r.choice >= 0 ? r.releases[r.choice].art : (r.releases ? '' : r.art)) ? `<img src="${escapeHTML(r.releases && r.choice >= 0 ? r.releases[r.choice].art : r.art)}" class="w-full h-full object-cover" loading="lazy" onerror="this.remove()">` : ''}</div></td>
+                        <td class="p-2"><div class="w-12 h-12 rounded overflow-hidden bg-slate-950">${(r.releases && r.choice >= 0 ? r.releases[r.choice].art : (r.releases ? '' : r.art)) ? `<img alt="" src="${escapeHTML(r.releases && r.choice >= 0 ? r.releases[r.choice].art : r.art)}" class="w-full h-full object-cover" loading="lazy" onerror="this.remove()">` : ''}</div></td>
                         <td class="p-2 text-white">${escapeHTML(row.g.generic ? t0.title : t0.album)}<div class="text-[10px] text-slate-500">${escapeHTML(row.g.generic ? t0.artist : t0.albumArtist)} · ${row.g.tracks.length} canc.${t0.year ? ' · ' + t0.year : ''}${t0.genre ? ' · ' + escapeHTML(t0.genre) : ''}</div></td>
                         <td class="p-2 text-slate-300">${escapeHTML(r.name)}<div class="text-[10px] text-slate-500">${r.src}</div>${(() => { const fx = row.g.generic ? songFixes(t0, r) : {}; const l = Object.entries(fx).filter(([k]) => k !== 'albumArtist').map(([k, v]) => `${({ title: 'título', artist: 'artista', album: 'álbum', track: 'pista', disc: 'disco' })[k]}: ${escapeHTML(v)}`); return l.length ? `<div class="text-[10px] text-emerald-300">Corrige ${l.join(' · ')}</div>` : ''; })()}</td>
                         <td class="p-2 w-[260px] min-w-[220px]">${row.g.generic && r.releases && r.releases.length && onlineSongAlbum ? `<select onchange="onlineRows[${i}].r.choice=+this.value; showOnlineResults()" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-1.5 py-1 text-[11px] text-white">
