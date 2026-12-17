@@ -1,0 +1,98 @@
+package com.eboke81.miradiofm
+
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.provider.OpenableColumns
+import org.json.JSONArray
+import org.json.JSONObject
+
+/**
+ * Tus MP3 en la app de Android.
+ * Cuando eliges canciones, Android da permiso para leerlas. Aquí se apunta qué archivo es cada una
+ * ("nombre|tamaño", lo mismo que ve la web) para que el reproductor nativo pueda tocarlas
+ * aunque cierres la app.
+ */
+object LocalFiles {
+    private const val MAX_PERSISTED = 400   // Android limita los permisos que se pueden guardar para siempre
+
+    private fun prefs(c: Context) = c.getSharedPreferences("localfiles", Context.MODE_PRIVATE)
+
+    fun key(name: String, size: Long) = "$name|$size"
+
+    /** Apunta los archivos elegidos (se llama al volver del selector). */
+    fun register(c: Context, uris: List<Uri>) {
+        val cr = c.contentResolver
+        val ed = prefs(c).edit()
+        var persisted = try { cr.persistedUriPermissions.size } catch (e: Exception) { 0 }
+        for (u in uris) {
+            try {
+                var name: String? = null
+                var size = -1L
+                cr.query(u, arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE), null, null, null)?.use { cur ->
+                    if (cur.moveToFirst()) {
+                        name = cur.getString(0)
+                        if (!cur.isNull(1)) size = cur.getLong(1)
+                    }
+                }
+                val n = name ?: continue
+                if (!isAudio(n, cr.getType(u))) continue
+                ed.putString(key(n, size), u.toString())
+                if (persisted < MAX_PERSISTED) {
+                    try {
+                        cr.takePersistableUriPermission(u, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                        persisted++
+                    } catch (e: Exception) { }
+                }
+            } catch (e: Exception) { }
+        }
+        ed.apply()
+    }
+
+    fun uri(c: Context, key: String): Uri? = prefs(c).getString(key, null)?.let { Uri.parse(it) }
+
+    /** ¿Se puede abrir todavía? (el permiso puede haberse perdido al reiniciar el móvil) */
+    fun readable(c: Context, key: String): Boolean {
+        val u = uri(c, key) ?: return false
+        return try {
+            c.contentResolver.openFileDescriptor(u, "r")?.use { true } ?: false
+        } catch (e: Exception) { false }
+    }
+
+    /** De una lista de claves, las que no se pueden tocar. */
+    fun missing(c: Context, keysJson: String): String {
+        val out = JSONArray()
+        try {
+            val a = JSONArray(keysJson)
+            val cache = HashMap<String, Boolean>()
+            for (i in 0 until a.length()) {
+                val k = a.optString(i)
+                if (cache.getOrPut(k) { uri(c, k) != null } == false) out.put(k)
+            }
+            // La primera (la que va a sonar) se comprueba de verdad
+            if (a.length() > 0) {
+                val first = a.optString(0)
+                if (cache[first] == true && !readable(c, first)) out.put(first)
+            }
+        } catch (e: Exception) { }
+        return out.toString()
+    }
+
+    private fun isAudio(name: String, mime: String?): Boolean =
+        (mime?.startsWith("audio/") == true) ||
+            Regex("\\.(mp3|m4a|aac|ogg|oga|opus|flac|wav|wma)$", RegexOption.IGNORE_CASE).containsMatchIn(name)
+}
+
+/** Una canción de la cola tal como la manda la web. */
+data class LocalTrack(val key: String, val title: String, val artist: String, val album: String) {
+    fun toJson(): JSONObject = JSONObject().put("key", key).put("title", title).put("artist", artist).put("album", album)
+
+    companion object {
+        fun fromJson(o: JSONObject?): LocalTrack? {
+            if (o == null) return null
+            val k = o.optString("key")
+            if (k.isBlank()) return null
+            return LocalTrack(k, o.optString("title", k.substringBefore('|')), o.optString("artist"), o.optString("album"))
+        }
+    }
+}

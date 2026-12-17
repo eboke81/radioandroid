@@ -44,8 +44,49 @@ class RadioBridge(private val act: MainActivity) {
         main.post { RadioHub.service?.setNowPlaying(song ?: "", station ?: "", art ?: "") }
     }
 
+    // ---- Mis MP3 (suenan en el reproductor nativo) ----
+    @JavascriptInterface
+    fun playLocal(json: String) {
+        val c = act.applicationContext
+        main.post { RadioHub.withService(c) { it.playLocal(json) } }
+    }
+
+    @JavascriptInterface
+    fun localPause() { main.post { RadioHub.service?.localPause() } }
+
+    @JavascriptInterface
+    fun localResume() {
+        val c = act.applicationContext
+        main.post { RadioHub.withService(c) { it.localResume() } }
+    }
+
+    @JavascriptInterface
+    fun localSeek(seconds: Double) { main.post { RadioHub.service?.localSeek((seconds * 1000).toLong()) } }
+
+    @JavascriptInterface
+    fun localGo(index: Int) { main.post { RadioHub.service?.localGo(index) } }
+
+    /** Estado de Mis MP3 en el reproductor nativo (para reengancharse al abrir la app). */
+    @JavascriptInterface
+    fun localState(): String = RadioHub.service?.localState() ?: "{\"active\":false}"
+
+    /** De una lista de canciones ("nombre|tamaño"), cuáles no se pueden tocar sin volver a elegirlas. */
+    @JavascriptInterface
+    fun missingLocal(keysJson: String): String = LocalFiles.missing(act.applicationContext, keysJson)
+
+    @JavascriptInterface
+    fun setEq(json: String) {
+        Store.saveEq(act.applicationContext, json)
+        main.post { RadioHub.service?.setEq(json) }
+    }
+
     @JavascriptInterface
     fun setFavorites(json: String) { Store.saveFavorites(act.applicationContext, json) }
+
+    @JavascriptInterface
+    fun appVersion(): String = try {
+        act.packageManager.getPackageInfo(act.packageName, 0).versionName ?: ""
+    } catch (e: Exception) { "" }
 
     @JavascriptInterface
     fun current(): String = JSONObject()

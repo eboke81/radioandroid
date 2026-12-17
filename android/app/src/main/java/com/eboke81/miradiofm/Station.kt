@@ -57,4 +57,27 @@ object Store {
     }
 
     fun volume(c: Context): Float = prefs(c).getFloat("vol", 1f)
+
+    // ---- Qué sonó lo último: una emisora ("radio") o tus MP3 ("local") ----
+    fun saveMode(c: Context, mode: String) { prefs(c).edit().putString("mode", mode).apply() }
+    fun mode(c: Context): String = prefs(c).getString("mode", "radio") ?: "radio"
+
+    fun saveLocalQueue(c: Context, queue: List<LocalTrack>) {
+        val a = JSONArray(); queue.forEach { a.put(it.toJson()) }
+        prefs(c).edit().putString("lq", a.toString()).apply()
+    }
+    fun localQueue(c: Context): List<LocalTrack> = try {
+        val a = JSONArray(prefs(c).getString("lq", "[]"))
+        (0 until a.length()).mapNotNull { LocalTrack.fromJson(a.optJSONObject(it)) }
+    } catch (e: Exception) { emptyList() }
+
+    fun saveLocalPos(c: Context, index: Int, posMs: Long) {
+        prefs(c).edit().putInt("li", index).putLong("lp", posMs).apply()
+    }
+    fun localIndex(c: Context): Int = prefs(c).getInt("li", 0)
+    fun localPos(c: Context): Long = prefs(c).getLong("lp", 0L)
+
+    // ---- Ecualizador de Mis MP3 (10 bandas, en dB) ----
+    fun saveEq(c: Context, json: String) { prefs(c).edit().putString("eq", json).apply() }
+    fun eq(c: Context): String? = prefs(c).getString("eq", null)
 }

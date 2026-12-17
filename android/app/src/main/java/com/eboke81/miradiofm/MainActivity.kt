@@ -14,6 +14,8 @@ import android.webkit.WebViewClient
 import androidx.activity.ComponentActivity
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
 import com.google.common.util.concurrent.ListenableFuture
@@ -35,6 +37,11 @@ class MainActivity : ComponentActivity() {
         }
         fileCallback?.onReceiveValue(uris)
         fileCallback = null
+        // Apuntar las canciones para que el reproductor nativo pueda tocarlas con la app cerrada
+        uris?.toList()?.let { list ->
+            val c = applicationContext
+            Thread { LocalFiles.register(c, list) }.start()
+        }
     }
 
     @SuppressLint("SetJavaScriptEnabled")
@@ -43,6 +50,13 @@ class MainActivity : ComponentActivity() {
         web = WebView(this)
         web.setBackgroundColor(0xFF070B14.toInt())
         setContentView(web)
+        // Deja sitio a la barra de estado, la "muesca" de la cámara y la barra de navegación.
+        // Algunas capas (MIUI/HyperOS de Xiaomi y POCO, por ejemplo) pintan la app por debajo.
+        ViewCompat.setOnApplyWindowInsetsListener(web) { v, insets ->
+            val b = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
+            v.setPadding(b.left, b.top, b.right, b.bottom)
+            WindowInsetsCompat.CONSUMED
+        }
 
         with(web.settings) {
             javaScriptEnabled = true
@@ -70,8 +84,10 @@ class MainActivity : ComponentActivity() {
                 fileCallback?.onReceiveValue(null)
                 fileCallback = callback
                 val mimes = params.acceptTypes.filter { it.contains('/') }
-                val intent = Intent(Intent.ACTION_GET_CONTENT).apply {
+                // OPEN_DOCUMENT (y no GET_CONTENT): el permiso de lectura dura y se puede guardar
+                val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
                     addCategory(Intent.CATEGORY_OPENABLE)
+                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)
                     type = if (mimes.size == 1) mimes[0] else "*/*"
                     if (mimes.size > 1) putExtra(Intent.EXTRA_MIME_TYPES, mimes.toTypedArray())
                     putExtra(Intent.EXTRA_ALLOW_MULTIPLE, params.mode == WebChromeClient.FileChooserParams.MODE_OPEN_MULTIPLE)
