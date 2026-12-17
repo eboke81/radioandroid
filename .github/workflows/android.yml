@@ -53,8 +53,8 @@ jobs:
       - name: Publicar en "Releases" (para descargarlo desde el móvil)
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: app-android
-          name: Mi Radio FM para Android
+          tag_name: app-android-${{ github.run_number }}
+          name: Mi Radio FM para Android (compilación ${{ github.run_number }})
           body: |
             Descarga **MiRadioFM.apk** desde el móvil e instálalo (permite instalar apps de fuera de la tienda).
             Compilación nº ${{ github.run_number }}.
