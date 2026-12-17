@@ -966,7 +966,7 @@
         const NATIVE = typeof window.AndroidRadio !== 'undefined';
         function nativeCall(fn, ...args) { try { return window.AndroidRadio[fn](...args); } catch (e) { return null; } }
         // Versión de la web (súbela a la vez que la caché de sw.js). En la app de Android se añade la versión del APK.
-        const APP_VERSION = '50';
+        const APP_VERSION = '51';
         function paintAppVersion() {
             const el = document.getElementById('app-version'); if (!el) return;
             const apk = NATIVE ? nativeCall('appVersion') : null;
@@ -976,11 +976,46 @@
         if (NATIVE && !navigator.share) navigator.share = d => { nativeCall('share', d.title || '', d.text || '', d.url || ''); return Promise.resolve(); };
         const radioEl = document.getElementById('audio-engine');
         const localEl = document.getElementById('local-engine');
+        // En la app de Android, Mis MP3 suenan en el reproductor nativo (notificación, segundo plano,
+        // auricular…). nlEl imita un <audio> para que el resto del código no note la diferencia.
+        const nlEl = NATIVE ? (() => {
+            const el = new EventTarget();
+            let pos = 0, dur = NaN, paused = true, src = '';
+            const fire = t => el.dispatchEvent(new Event(t));
+            Object.defineProperties(el, {
+                currentTime: { get: () => pos, set: v => { pos = Math.max(0, +v || 0); nativeCall('localSeek', pos); fire('timeupdate'); } },
+                duration: { get: () => dur },
+                paused: { get: () => paused },
+                volume: { get: () => 1, set: () => {} },
+                muted: { get: () => false, set: () => {} },
+                playbackRate: { get: () => 1, set: () => {} },
+            });
+            el.getAttribute = n => (n === 'src' ? (src || null) : null);
+            el.removeAttribute = () => { src = ''; };
+            el.load = () => {};
+            el.play = () => { nativeCall('localResume'); return Promise.resolve(); };
+            el.pause = () => { if (src) nativeCall('localPause'); };
+            el._start = () => { src = 'native'; pos = 0; dur = NaN; paused = true; };
+            el._update = (p, d) => {
+                if (isFinite(p) && p >= 0) pos = p;
+                const nd = d > 0 ? d : NaN;
+                if (nd !== dur && !(isNaN(nd) && isNaN(dur))) { const first = isNaN(dur); dur = nd; fire(first ? 'loadedmetadata' : 'durationchange'); }
+                fire('timeupdate');
+            };
+            el._state = st => {
+                if (st === 'playing') { if (paused) { paused = false; fire('play'); } fire('playing'); }
+                else if (st === 'paused') { if (!paused) { paused = true; fire('pause'); } }
+                else if (st === 'loading') fire('waiting');
+                else if (st === 'ended') { paused = true; fire('pause'); fire('ended'); }
+            };
+            return el;
+        })() : null;
         let audioEl = radioEl; // el motor activo (radio o Mis MP3)
+        const curLocal = () => (nlEl && audioEl === nlEl ? nlEl : localEl);
 
         // Escucha eventos en los dos motores, pero solo atiende los del activo
         function addAudioListener(type, fn) {
-            [radioEl, localEl].forEach(el => el.addEventListener(type, ev => { if (el === audioEl) fn(ev); }));
+            [radioEl, localEl, nlEl].filter(Boolean).forEach(el => el.addEventListener(type, ev => { if (el === audioEl) fn(ev); }));
         }
 
         // =========================================================================
@@ -1626,7 +1661,8 @@
         const nativeUrls = st => [...new Set([st.url, ...(st.altUrls || []), ...(streamCache[st.id] || [])].map(u => (u || '').trim()).filter(Boolean))];
         const nativeStationJson = (st, urls) => JSON.stringify({ id: st.id, name: st.name, genre: st.genre || '', logo: nativeLogo(st), urls });
         // Android avisa del estado de la radio
-        window.onNativeRadio = state => {
+        window.onNativeRadio = (state) => { if (localMode && nlEl && audioEl === nlEl) return; onNativeRadioImpl(state); };
+        const onNativeRadioImpl = state => {
             if (localMode || !currentStationId) return;
             const st = findStation(currentStationId);
             if (state === 'playing') {
@@ -3777,6 +3813,11 @@
 
         // Al abrir: si viene de un enlace compartido, esa emisora; si no, la última escuchada
         async function openSharedOrLastStation() {
+            if (NATIVE && nlEl) {
+                let ls = null;
+                try { ls = JSON.parse(nativeCall('localState') || 'null'); } catch (e) {}
+                if (ls && ls.active) { await libraryReady; if (attachToNativeLocal(ls)) return; }
+            }
             if (NATIVE) {
                 let cur = null;
                 try { cur = JSON.parse(nativeCall('current') || 'null'); } catch (e) {}
@@ -4887,7 +4928,7 @@
                 box.innerHTML = loaders + `<div class="mt-6 p-6 rounded-2xl bg-slate-900/60 border border-slate-800 text-sm text-slate-400 leading-relaxed">
                     <p class="font-bold text-white mb-1">Escucha tus propios MP3</p>
                     <p>Elige canciones sueltas o una carpeta entera de tu dispositivo. La app lee sus etiquetas (título, artista, álbum, número de pista y carátula) y las ordena por artista y álbum.</p>
-                    <p class="mt-2 text-xs text-slate-500">Los archivos no se suben a ningún sitio: se reproducen directamente desde tu dispositivo.${canPickDir ? ' En este navegador la carpeta se recuerda para la próxima vez.' : ' En el móvil tendrás que elegirlos de nuevo cada vez que abras la app.'}</p>
+                    <p class="mt-2 text-xs text-slate-500">Los archivos no se suben a ningún sitio: se reproducen directamente desde tu dispositivo.${canPickDir ? ' En este navegador la carpeta se recuerda para la próxima vez.' : (NATIVE ? ' En la app se recuerdan: siguen sonando con la app cerrada y desde el auricular.' : ' En el móvil tendrás que elegirlos de nuevo cada vez que abras la app.')}</p>
                 </div>`;
                 return;
             }
@@ -5384,6 +5425,12 @@
             playLocalTrack(0);
         }
         function playMp3At(i) {
+            if (NATIVE) {
+                const keep = mp3Queue;
+                mp3Queue = [...mp3RenderedList];
+                if (playLocalNative(i)) return;
+                mp3Queue = keep;
+            }
             if (!filesAttached()) {
                 const path = mp3RenderedList[i] && mp3RenderedList[i].path;
                 ensureFiles(() => { renderAllLists(); const j = mp3RenderedList.findIndex(t => t.path === path); playMp3At(j < 0 ? 0 : j); });
@@ -5404,15 +5451,17 @@
             try {
                 localStorage.setItem(LAST_LOCAL_KEY, JSON.stringify({
                     path: mp3Queue[mp3Index].path,
-                    pos: Math.floor(localEl.currentTime || 0),
+                    pos: Math.floor(curLocal().currentTime || 0),
                     queue: mp3Queue.slice(0, 1500).map(t => t.path),
                     index: Math.min(mp3Index, 1499)
                 }));
                 localStorage.setItem(LAST_MODE_KEY, 'local');
             } catch (e) {}
         }
-        localEl.addEventListener('timeupdate', () => saveLocalState(false));
-        localEl.addEventListener('pause', () => saveLocalState(true));
+        [localEl, nlEl].filter(Boolean).forEach(el => {
+            el.addEventListener('timeupdate', () => saveLocalState(false));
+            el.addEventListener('pause', () => saveLocalState(true));
+        });
 
         // Deja el último MP3 listo en el reproductor (sin sonar)
         async function prepareLocalResume() {
@@ -5436,6 +5485,16 @@
         function resumeLocal() {
             const info = pendingLocalResume;
             if (!info) return;
+            if (NATIVE) {
+                const byPath = new Map(mp3Tracks.map(t => [t.path, t]));
+                const q = (info.queue || [info.path]).map(p => byPath.get(p)).filter(Boolean);
+                const idx = q.findIndex(t => t.path === info.path);
+                if (idx >= 0) {
+                    const keep = mp3Queue; mp3Queue = q;
+                    if (playLocalNative(idx, info.pos > 2 ? info.pos : 0)) return;
+                    mp3Queue = keep;
+                }
+            }
             ensureFiles(() => {
                 pendingLocalResume = null;
                 const byPath = new Map(mp3Tracks.map(t => [t.path, t]));
@@ -5443,15 +5502,95 @@
                 let idx = mp3Queue.findIndex(t => t.path === info.path);
                 if (idx < 0) { mp3Queue = [byPath.get(info.path)].filter(Boolean); idx = 0; }
                 if (!mp3Queue.length) return;
-                playLocalTrack(idx);
+                if (NATIVE && playLocalTrack(idx, info.pos > 2 ? info.pos : 0)) return;
                 if (info.pos > 2) localEl.addEventListener('loadedmetadata', () => { try { localEl.currentTime = info.pos; } catch (e) {} }, { once: true });
             });
         }
 
         let localUrl = null;
-        function playLocalTrack(i) {
+        const localKey = t => String(t.path || '').split('/').pop() + '|' + t.size;
+        // Intenta que suene en el reproductor nativo. Devuelve true si lo ha conseguido.
+        function playLocalNative(i, startPos) {
+            if (!NATIVE || !nlEl) return false;
+            let missing = [];
+            const keys = [localKey(mp3Queue[i]), ...mp3Queue.map(localKey)];
+            try { missing = JSON.parse(nativeCall('missingLocal', JSON.stringify(keys)) || '[]'); } catch (e) { return false; }
+            const miss = new Set(missing);
+            if (miss.has(keys[0])) return false;            // esta no la conoce: que suene en la web (o volver a elegirla)
+            const cur = mp3Queue[i];
+            mp3Queue = mp3Queue.filter(t => !miss.has(localKey(t)));
+            const idx = Math.max(0, mp3Queue.indexOf(cur));
+            const queue = mp3Queue.map(t => ({ key: localKey(t), title: t.title || '', artist: t.artist || '', album: t.album || '' }));
+            stopMetadataEngine(); clearTimeout(reconnectTimer); clearTimeout(waitingWatchdog);
+            if (!localMode) stopCurrentStream();        // si sonaba la radio, se para
+            if (localUrl) { try { URL.revokeObjectURL(localUrl); } catch (e) {} localUrl = null; }
+            localEl.pause(); localEl.removeAttribute('src');
+            nlEl._start();
+            audioEl = nlEl;
+            nativeCall('playLocal', JSON.stringify({ queue, index: idx, pos: startPos || 0 }));
+            applyEq();
+            localTrackUI(idx, true);
+            setDockPlaybackState('loading');
+            return true;
+        }
+        // Pone en pantalla la canción (sin tocar el sonido)
+        function localTrackUI(i, countPlay) {
             const t = mp3Queue[i];
             if (!t) return;
+            pendingLocalResume = null;
+            mp3Index = i;
+            if (countPlay) {
+                t.plays = (t.plays || 0) + 1; t.lastPlayed = Date.now();
+                clearTimeout(window.__libMetaTimer);
+                window.__libMetaTimer = setTimeout(saveLibraryMeta, 3000);
+            }
+            localMode = true; currentStationId = null; wantPlaying = true; streamEstablished = false;
+            currentDynamicArt = null; setCurrentSong(null); hideToast();
+            document.documentElement.style.setProperty('--station-color', '#10b981');
+            document.getElementById('dock-station-name').textContent = t.title;
+            document.getElementById('dock-artwork-content').innerHTML = coverHTML(t.coverUrl);
+            updateNowPlayingUI(`${t.artist} · ${t.album}`, 'Mis MP3');
+            showProgressBar(true);
+            saveLocalState(true);
+            renderAllLists();
+        }
+        // Avisos del reproductor nativo de Mis MP3
+        window.onNativeLocal = d => {
+            if (!nlEl || !d) return;
+            if (audioEl !== nlEl) { attachToNativeLocal(d); if (audioEl !== nlEl) return; }
+            if (d.ev === 'track' && d.index !== mp3Index && mp3Queue[d.index]) localTrackUI(d.index, true);
+            nlEl._update(d.pos, d.dur);
+            if (d.ev === 'playing') nlEl._state('playing');
+            else if (d.ev === 'paused') { wantPlaying = false; nlEl._state('paused'); setDockPlaybackState('paused'); }
+            else if (d.ev === 'loading') nlEl._state('loading');
+            else if (d.ev === 'ended') { wantPlaying = false; nlEl._state('ended'); }
+            else if (d.ev === 'error') showToast('No se puede reproducir este archivo. Paso al siguiente.', 'error');
+        };
+        // Al abrir la app con tus MP3 sonando de fondo: ponerse al día sin cortar
+        function attachToNativeLocal(d) {
+            if (!nlEl || !d || !(d.active || d.ev)) return false;
+            let info = null;
+            try { info = JSON.parse(localStorage.getItem(LAST_LOCAL_KEY) || 'null'); } catch (e) {}
+            if (!info || !mp3Tracks.length) return false;
+            const byPath = new Map(mp3Tracks.map(t => [t.path, t]));
+            const q = (info.queue || [info.path]).map(p => byPath.get(p)).filter(Boolean);
+            if (!q.length || !q[d.index]) return false;
+            if (!localMode) { stopMetadataEngine(); stopCurrentStream(); }
+            mp3Queue = q;
+            nlEl._start();
+            audioEl = nlEl;
+            localTrackUI(d.index, false);
+            nlEl._update(d.pos, d.dur);
+            if (d.playing || d.ev === 'playing' || d.ev === 'tick') { nlEl._state('playing'); isPlaying = true; setDockPlaybackState('playing'); }
+            else { wantPlaying = false; isPlaying = false; setDockPlaybackState('paused'); }
+            return true;
+        }
+
+        function playLocalTrack(i, startPos) {
+            const t = mp3Queue[i];
+            if (!t) return false;
+            if (playLocalNative(i, startPos)) return true;
+            if (audioEl === nlEl) audioEl = localEl;
             if (!t.file) { ensureFiles(() => { const j = mp3Queue.findIndex(x => x.path === t.path); mp3Queue = mp3Queue.map(x => mp3Tracks.find(y => y.path === x.path) || x); playLocalTrack(j < 0 ? 0 : j); }); return; }
             pendingLocalResume = null;
             mp3Index = i;
@@ -5499,11 +5638,22 @@
 
         function localNext(auto) {
             if (!mp3Queue.length) return;
+            if (audioEl === nlEl) {
+                if (mp3Index + 1 < mp3Queue.length) nativeCall('localGo', mp3Index + 1);
+                else if (!auto) nativeCall('localGo', 0);
+                else { wantPlaying = false; setDockPlaybackState('paused'); }
+                return;
+            }
             if (mp3Index + 1 < mp3Queue.length) playLocalTrack(mp3Index + 1);
             else if (!auto) playLocalTrack(0);
             else { wantPlaying = false; setDockPlaybackState('paused'); }
         }
         function localPrev() {
+            if (audioEl === nlEl) {
+                if (nlEl.currentTime > 3 || mp3Index <= 0) { nlEl.currentTime = 0; nativeCall('localResume'); }
+                else nativeCall('localGo', mp3Index - 1);
+                return;
+            }
             if (audioEl.currentTime > 3 || mp3Index <= 0) { audioEl.currentTime = 0; if (audioEl.paused) audioEl.play().catch(() => {}); return; }
             playLocalTrack(mp3Index - 1);
         }
@@ -5522,7 +5672,7 @@
         }
         function paintProgress() {
             if (!localMode) return;
-            const d = localEl.duration, c = localEl.currentTime;
+            const le = curLocal(), d = le.duration, c = le.currentTime;
             document.getElementById('pg-dur').textContent = fmtTime(d);
             if (!pgDragging) {
                 document.getElementById('pg-cur').textContent = fmtTime(c);
@@ -5534,13 +5684,13 @@
                 try { navigator.mediaSession.setPositionState({ duration: d, position: Math.min(c, d), playbackRate: 1 }); } catch (e) {}
             }
         }
-        ['timeupdate', 'loadedmetadata', 'durationchange'].forEach(t => localEl.addEventListener(t, paintProgress));
+        ['timeupdate', 'loadedmetadata', 'durationchange'].forEach(t => [localEl, nlEl].filter(Boolean).forEach(el => el.addEventListener(t, paintProgress)));
         pgSeek.addEventListener('input', () => {
             pgDragging = true;
-            if (isFinite(localEl.duration)) document.getElementById('pg-cur').textContent = fmtTime(localEl.duration * pgSeek.value / 100);
+            if (isFinite(curLocal().duration)) document.getElementById('pg-cur').textContent = fmtTime(curLocal().duration * pgSeek.value / 100);
         });
         pgSeek.addEventListener('change', () => {
-            if (isFinite(localEl.duration)) localEl.currentTime = localEl.duration * pgSeek.value / 100;
+            if (isFinite(curLocal().duration)) curLocal().currentTime = curLocal().duration * pgSeek.value / 100;
             pgDragging = false;
             paintProgress();
         });
@@ -5580,6 +5730,7 @@
 
         // Se crea la primera vez que hace falta (requiere un toque del usuario)
         function ensureEqGraph() {
+            if (NATIVE) return true;           // en la app de Android lo hace Android
             if (eqCtx) return true;
             try {
                 const Ctx = window.AudioContext || window.webkitAudioContext;
@@ -5602,6 +5753,7 @@
         }
 
         function applyEq() {
+            if (NATIVE) { nativeCall('setEq', JSON.stringify({ on: eqEnabled, gains: eqGains })); return; }
             if (!eqCtx) return;
             const gains = eqEnabled ? eqGains : eqGains.map(() => 0);
             eqFilters.forEach((b, i) => b.gain.setTargetAtTime(gains[i], eqCtx.currentTime, 0.02));

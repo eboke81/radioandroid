@@ -6,7 +6,7 @@ Reproductor de radio online para el móvil y el ordenador, con más de 60 emisor
 
 👉 **Escúchala aquí:** https://eboke81.github.io/radioandroid/
 
-**Versión actual: 50** · ☕ [Apoya el proyecto en Ko-fi](https://ko-fi.com/eboke) o en [Buy Me a Coffee](https://buymeacoffee.com/eboke)
+**Versión actual: 51** · ☕ [Apoya el proyecto en Ko-fi](https://ko-fi.com/eboke) o en [Buy Me a Coffee](https://buymeacoffee.com/eboke)
 
 ---
 
@@ -142,7 +142,8 @@ Para llevarte tus favoritas de la versión web a la app, usa **📲 Pasar a otro
 - Las letras no se muestran dentro de la app: el botón 🎤 las abre en Musixmatch.
 - En el Chromecast se ve la emisora, pero no la canción que suena. Los MP3 del dispositivo no se pueden enviar.
 - El modo fútbol solo puede retrasar la radio, no adelantarla, y no funciona al enviar al Chromecast.
-- En el móvil hay que volver a elegir la carpeta de música al abrir la app para poder reproducir (la biblioteca sí se ve al momento).
+- En la versión web del móvil hay que volver a elegir la carpeta de música al abrir la app para poder reproducir (la biblioteca sí se ve al momento). En la app de Android no hace falta.
+- En la app de Android, el ecualizador de Mis MP3 usa el de Android: según el móvil tiene menos bandas y suena algo distinto que en el ordenador.
 - El editor de etiquetas solo funciona en el PC (Chrome o Edge) y solo con archivos MP3.
 - En la versión web instalada, si se cierra desde la lista de apps recientes, la radio se para. La app para Android no tiene este problema.
 - La app para Android no envía a Chromecast: para eso usa la versión web.
@@ -163,6 +164,7 @@ Compartirla con tus amigos también ayuda muchísimo 🙌
 
 ## 📝 Novedades recientes
 
+- **Versión 51** (con el APK nuevo): en la app de Android, Mis MP3 suenan como la radio: notificación con controles, siguen con la app cerrada, auricular y coche, y no hace falta volver a elegir las canciones cada vez.
 - **Versión 50**: más accesible: se puede usar con TalkBack y con el teclado (Tab, Intro, Esc), zoom con dos dedos, formularios con etiquetas y respeta "reducir animaciones".
 - **Versión 49**: el menú y otras ventanas ya no se cortan por arriba en móviles con pantalla más corta; se pueden desplazar.
 - **Versión 48**: las actualizaciones llegan antes (también al volver a la app sin cerrarla).
