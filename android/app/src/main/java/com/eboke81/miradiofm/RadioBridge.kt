@@ -33,6 +33,53 @@ class RadioBridge(private val act: MainActivity) {
     @JavascriptInterface
     fun setRate(rate: Double) { main.post { RadioHub.service?.setRate(rate.toFloat()) } }
 
+    /** Velocidad de Mis MP3 y podcasts (setRate es solo para la radio). */
+    @JavascriptInterface
+    fun setLocalSpeed(rate: Double) {
+        Store.saveSpeed(act.applicationContext, rate.toFloat().coerceIn(0.25f, 2f))
+        main.post { RadioHub.service?.setLocalSpeed(rate.toFloat()) }
+    }
+
+    /** Temporizador de apagado en segundos (0 = quitar). Lo lleva Android: funciona con la app cerrada. */
+    @JavascriptInterface
+    fun setSleep(seconds: Int) { main.post { RadioHub.service?.setSleep(seconds) } }
+
+    @JavascriptInterface
+    fun sleepLeft(): Int = RadioHub.service?.sleepLeft() ?: 0
+
+    /** Todas las emisoras por carpetas, para Android Auto. */
+    @JavascriptInterface
+    fun setCatalog(json: String) {
+        Store.saveCatalog(act.applicationContext, json)
+        main.post { RadioHub.service?.catalogChanged() }
+    }
+
+    // ---- Podcasts (base) ----
+    @JavascriptInterface
+    fun fetchText(id: String, url: String) { Podcasts.fetch(id, url) }
+
+    @JavascriptInterface
+    fun takeText(id: String): String? = Podcasts.take(id)
+
+    @JavascriptInterface
+    fun download(key: String, url: String, title: String): Boolean =
+        Podcasts.download(act.applicationContext, key, url, title)
+
+    @JavascriptInterface
+    fun downloads(): String = Podcasts.status(act.applicationContext)
+
+    @JavascriptInterface
+    fun deleteDownload(key: String) { Podcasts.remove(act.applicationContext, key) }
+
+    /** Por dónde ibas en cada audio largo mientras sonaba con la app cerrada (se entrega una vez). */
+    @JavascriptInterface
+    fun takePositions(): String {
+        val c = act.applicationContext
+        val s = Store.positionsJson(c)
+        Store.clearPositions(c)
+        return s
+    }
+
     @JavascriptInterface
     fun setVolume(v: Double) {
         Store.saveVolume(act.applicationContext, v.toFloat())

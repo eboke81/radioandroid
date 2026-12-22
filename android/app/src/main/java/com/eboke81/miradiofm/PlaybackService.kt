@@ -21,6 +21,8 @@ import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import androidx.media3.exoplayer.upstream.DefaultLoadErrorHandlingPolicy
+import androidx.media3.exoplayer.upstream.LoadErrorHandlingPolicy
 import androidx.media3.session.LibraryResult
 import androidx.media3.session.MediaLibraryService
 import androidx.media3.session.MediaLibraryService.LibraryParams
@@ -52,6 +54,50 @@ class PlaybackService : MediaLibraryService() {
     private var userPausedAt = 0L
     private var holding = false          // pausa del "modo fútbol"
 
+    // Cortes de internet: si ya estaba sonando, se insiste durante un buen rato (túneles, ascensores…)
+    @Volatile private var patient = false        // lo que suena viene de internet y ya había arrancado
+    @Volatile private var lostSince = 0L
+    private var established = false              // la emisora elegida ya ha llegado a sonar
+    private var firstCutAt = 0L
+    private var cuts = 0
+    private val retryRun = Runnable { startUrl() }
+
+    // Temporizador de apagado: lo lleva Android para que funcione con la app cerrada
+    @Volatile private var sleepAt = 0L
+    private val sleepRun = object : Runnable {
+        override fun run() {
+            val left = sleepAt - SystemClock.elapsedRealtime()
+            if (sleepAt == 0L) return
+            if (left > 500) { main.postDelayed(this, left); return }
+            sleepAt = 0L
+            main.removeCallbacks(retryRun)
+            userPausedAt = SystemClock.elapsedRealtime()
+            holding = false
+            player.pause()
+            RadioHub.toWeb("window.onNativeSleep&&window.onNativeSleep()")
+        }
+    }
+
+    private fun fromInternet(): Boolean =
+        player.currentMediaItem?.localConfiguration?.uri?.scheme.let { it == "http" || it == "https" }
+
+    /**
+     * ExoPlayer se rinde tras 3-6 intentos. Si la emisora ya sonaba, aquí sigue intentándolo hasta
+     * GIVE_UP_MS sin salir de "cargando": así la notificación no desaparece y Android no cierra la app.
+     */
+    private inner class PatientPolicy : DefaultLoadErrorHandlingPolicy() {
+        private fun keepTrying() =
+            patient && (lostSince == 0L || SystemClock.elapsedRealtime() - lostSince < GIVE_UP_MS)
+
+        override fun getMinimumLoadableRetryCount(dataType: Int): Int =
+            if (keepTrying()) Int.MAX_VALUE else super.getMinimumLoadableRetryCount(dataType)
+
+        override fun getRetryDelayMsFor(loadErrorInfo: LoadErrorHandlingPolicy.LoadErrorInfo): Long {
+            if (loadErrorInfo.errorCount <= 1 || lostSince == 0L) lostSince = SystemClock.elapsedRealtime()
+            return super.getRetryDelayMsFor(loadErrorInfo)
+        }
+    }
+
     // Mis MP3
     @Volatile var localMode = false
         private set
@@ -78,7 +124,11 @@ class PlaybackService : MediaLibraryService() {
             .setReadTimeoutMs(20_000)
         player = ExoPlayer.Builder(this)
             // DefaultDataSource: internet (radio) y también archivos del móvil (content://, Mis MP3)
-            .setMediaSourceFactory(DefaultMediaSourceFactory(this).setDataSourceFactory(DefaultDataSource.Factory(this, http)))
+            .setMediaSourceFactory(
+                DefaultMediaSourceFactory(this)
+                    .setDataSourceFactory(DefaultDataSource.Factory(this, http))
+                    .setLoadErrorHandlingPolicy(PatientPolicy())
+            )
             .setAudioAttributes(
                 AudioAttributes.Builder()
                     .setUsage(C.USAGE_MEDIA)
@@ -92,6 +142,10 @@ class PlaybackService : MediaLibraryService() {
         player.volume = Store.volume(this)
         player.addListener(object : Player.Listener {
             override fun onPlaybackStateChanged(state: Int) {
+                if (state == Player.STATE_READY) {
+                    lostSince = 0L
+                    patient = fromInternet()
+                }
                 if (localMode) {
                     when (state) {
                         Player.STATE_BUFFERING -> localEvent("loading")
@@ -103,7 +157,7 @@ class PlaybackService : MediaLibraryService() {
                 }
                 when (state) {
                     Player.STATE_BUFFERING -> if (!holding) RadioHub.state("loading")
-                    Player.STATE_READY -> if (player.playWhenReady) { retries = 0; RadioHub.state("playing") }
+                    Player.STATE_READY -> if (player.playWhenReady) { retries = 0; established = true; RadioHub.state("playing") }
                     Player.STATE_ENDED -> reconnect()      // una emisora en directo no "termina": se ha cortado
                     else -> {}
                 }
@@ -125,7 +179,11 @@ class PlaybackService : MediaLibraryService() {
             override fun onPlayerError(error: PlaybackException) {
                 if (localMode) {
                     // Un archivo que no se puede abrir: se avisa y se pasa al siguiente
+                    saveLocalPos()
                     localEvent("error")
+                    val remote = localQueue.getOrNull(player.currentMediaItemIndex)?.url?.isNotBlank() == true
+                    // (un episodio de internet sin conexión no se salta: se queda en pausa donde iba)
+                    if (remote) { player.pause(); localEvent("paused"); return }
                     if (player.hasNextMediaItem()) {
                         player.seekToNextMediaItem(); player.prepare(); player.play()
                     }
@@ -135,6 +193,7 @@ class PlaybackService : MediaLibraryService() {
             }
 
             override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+                if (localMode) patient = player.playbackState == Player.STATE_READY && fromInternet()
                 if (localMode && mediaItem != null) { localEvent("track"); saveLocalPos() }
             }
         })
@@ -158,6 +217,8 @@ class PlaybackService : MediaLibraryService() {
 
     override fun onDestroy() {
         main.removeCallbacks(ticker)
+        main.removeCallbacks(retryRun)
+        main.removeCallbacks(sleepRun)
         if (localMode) saveLocalPos()
         try { eq?.release() } catch (e: Exception) { }
         eq = null
@@ -173,6 +234,7 @@ class PlaybackService : MediaLibraryService() {
     private fun findStation(id: String): Station? =
         Store.favorites(this).firstOrNull { it.id == id }
             ?: Store.last(this)?.takeIf { it.id == id }
+            ?: Store.catalog(this).firstNotNullOfOrNull { f -> f.stations.firstOrNull { it.id == id } }
             ?: current?.takeIf { it.id == id }
 
     private fun buildItem(
@@ -218,6 +280,12 @@ class PlaybackService : MediaLibraryService() {
     private fun select(st: Station, fromWeb: Boolean) {
         if (localMode) { saveLocalPos(); main.removeCallbacks(ticker) }
         localMode = false
+        main.removeCallbacks(retryRun)       // que no vuelva sola la emisora de antes
+        established = false
+        patient = false
+        lostSince = 0L
+        cuts = 0
+        player.setPlaybackSpeed(1f)          // la velocidad de Mis MP3 no vale para la radio
         applyEq(false)
         Store.saveMode(this, "radio")
         current = st
@@ -252,14 +320,37 @@ class PlaybackService : MediaLibraryService() {
     /** Se ha cortado o no arranca: reintentar la misma dirección un par de veces y luego pasar a la siguiente. */
     private fun reconnect() {
         main.post {
-            if (current == null || player.mediaItemCount == 0) return@post
+            if (localMode || current == null || player.mediaItemCount == 0) return@post
+            if (!player.playWhenReady) return@post          // el usuario ha pausado: no volver sola
+            if (established) {
+                // Ya sonaba: insistir con calma, probando de vez en cuando las otras direcciones
+                val now = SystemClock.elapsedRealtime()
+                if (cuts == 0) firstCutAt = now
+                cuts++
+                if (now - firstCutAt > GIVE_UP_MS) {
+                    cuts = 0
+                    established = false
+                    player.pause()
+                    RadioHub.state("paused")
+                    return@post
+                }
+                val n = current?.urls?.size ?: 1
+                if (cuts % 4 == 0) urlIndex = (urlIndex + 1) % n
+                RadioHub.state("loading")
+                main.removeCallbacks(retryRun)
+                main.postDelayed(retryRun, minOf(1000L * cuts, 10_000L))
+                return@post
+            }
             retries++
             if (retries > 2) { retries = 0; urlIndex++ }
-            main.postDelayed({ startUrl() }, if (retries == 0) 0L else 1500L)
+            main.removeCallbacks(retryRun)
+            main.postDelayed(retryRun, if (retries == 0) 0L else 1500L)
         }
     }
 
     fun stopRadio() {
+        main.removeCallbacks(retryRun)
+        if (localMode) saveLocalPos()
         holding = false
         player.stop()
         player.clearMediaItems()
@@ -268,9 +359,33 @@ class PlaybackService : MediaLibraryService() {
 
     fun holdPause() { holding = true; player.pause() }
     fun holdResume() { holding = false; player.play() }
-    fun setRate(r: Float) {
-        player.setPlaybackSpeed(r)
-        if (localMode) { localSpeed = r; Store.saveSpeed(this, r) }
+    /** Velocidad de la radio (modo fútbol). */
+    fun setRate(r: Float) { if (!localMode) player.setPlaybackSpeed(r) }
+
+    /** Velocidad de Mis MP3 y podcasts: se recuerda. */
+    fun setLocalSpeed(r: Float) {
+        localSpeed = r.coerceIn(0.25f, 2f)
+        Store.saveSpeed(this, localSpeed)
+        if (localMode) player.setPlaybackSpeed(localSpeed)
+    }
+
+    /** Apagar dentro de estos segundos (0 = quitar el temporizador). */
+    fun setSleep(seconds: Int) {
+        main.removeCallbacks(sleepRun)
+        sleepAt = if (seconds > 0) SystemClock.elapsedRealtime() + seconds * 1000L else 0L
+        if (seconds > 0) main.post(sleepRun)
+    }
+
+    fun sleepLeft(): Int =
+        if (sleepAt == 0L) 0 else ((sleepAt - SystemClock.elapsedRealtime()) / 1000).toInt().coerceAtLeast(0)
+
+    /** Han cambiado las emisoras: avisar a Android Auto. */
+    fun catalogChanged() {
+        val s = session ?: return
+        val folders = Store.catalog(this)
+        s.notifyChildrenChanged(ROOT, 1 + folders.size, null)
+        s.notifyChildrenChanged(FAVS, Store.favorites(this).size, null)
+        folders.forEach { s.notifyChildrenChanged(it.id, it.stations.size, null) }
     }
     fun setVolume(v: Float) { player.volume = v; Store.saveVolume(this, v) }
 
@@ -315,9 +430,10 @@ class PlaybackService : MediaLibraryService() {
                 .setTitle(t.title)
                 .setArtist(t.artist.ifBlank { null })
                 .setAlbumTitle(t.album.ifBlank { null })
+                .also { if (t.art.startsWith("http")) it.setArtworkUri(Uri.parse(t.art)) }
                 .setIsPlayable(true)
                 .setIsBrowsable(false)
-                .setMediaType(MediaMetadata.MEDIA_TYPE_MUSIC)
+                .setMediaType(if (t.url.isBlank()) MediaMetadata.MEDIA_TYPE_MUSIC else MediaMetadata.MEDIA_TYPE_PODCAST_EPISODE)
                 .build()
         )
         .build()
@@ -331,13 +447,17 @@ class PlaybackService : MediaLibraryService() {
         val kept = mutableListOf<LocalTrack>()
         var index = o.optInt("index", 0)
         tracks.forEachIndexed { i, t ->
-            val u = LocalFiles.uri(this, t.key)
+            val u = t.source(this)
             if (u != null) { items.add(localItem(t, u)); kept.add(t) }
             else if (i < o.optInt("index", 0)) index--
         }
         if (items.isEmpty()) { localEvent("error"); return }
         index = index.coerceIn(0, items.size - 1)
+        if (localMode) saveLocalPos()
         main.removeCallbacks(ticker)
+        main.removeCallbacks(retryRun)
+        patient = false
+        lostSince = 0L
         holding = false
         userPausedAt = 0
         current = null
@@ -366,7 +486,7 @@ class PlaybackService : MediaLibraryService() {
         val kept = mutableListOf<LocalTrack>()
         var index = wanted
         tracks.forEachIndexed { i, t ->
-            val u = LocalFiles.uri(this, t.key)
+            val u = t.source(this)
             if (u != null) { items.add(localItem(t, u)); kept.add(t) } else if (i < wanted) index--
         }
         if (items.isEmpty()) return null
@@ -384,13 +504,17 @@ class PlaybackService : MediaLibraryService() {
     fun localPause() { if (localMode) player.pause() }
 
     fun localResume() {
-        if (!localMode || player.mediaItemCount == 0) return
+        if (!localMode || player.mediaItemCount == 0) {
+            // Android había cerrado el reproductor durante la pausa: rehacer la cola donde iba
+            val r = restoreLocal() ?: run { localEvent("error"); return }
+            player.setMediaItems(r.mediaItems, r.startIndex, r.startPositionMs)
+        }
         if (player.playbackState == Player.STATE_ENDED) player.seekTo(0, 0)
         if (player.playbackState == Player.STATE_IDLE) player.prepare()
         player.play()
     }
 
-    fun localSeek(ms: Long) { if (localMode) { player.seekTo(ms.coerceAtLeast(0)); localEvent("tick") } }
+    fun localSeek(ms: Long) { if (localMode && player.mediaItemCount > 0) { player.seekTo(ms.coerceAtLeast(0)); localEvent("tick") } }
 
     fun localGo(i: Int) {
         if (!localMode || i !in 0 until player.mediaItemCount) return
@@ -408,6 +532,7 @@ class PlaybackService : MediaLibraryService() {
         val o = JSONObject()
             .put("ev", ev)
             .put("index", player.currentMediaItemIndex)
+            .put("key", localQueue.getOrNull(player.currentMediaItemIndex)?.key ?: "")
             .put("pos", player.currentPosition / 1000.0)
             .put("dur", if (dur == C.TIME_UNSET) -1.0 else dur / 1000.0)
         localSnapshot = JSONObject(o.toString()).put("active", player.mediaItemCount > 0)
@@ -418,7 +543,16 @@ class PlaybackService : MediaLibraryService() {
     private fun saveLocalPos() {
         if (!localMode || player.mediaItemCount == 0) return
         lastPosSave = SystemClock.elapsedRealtime()
-        Store.saveLocalPos(this, player.currentMediaItemIndex, player.currentPosition)
+        val i = player.currentMediaItemIndex
+        val pos = player.currentPosition
+        Store.saveLocalPos(this, i, pos)
+        // Audios de más de 15 minutos: por dónde ibas en cada uno (0 = terminado)
+        val dur = player.duration
+        val key = localQueue.getOrNull(i)?.key
+        if (key != null && dur != C.TIME_UNSET && dur >= LONG_AUDIO_MS) {
+            if (pos >= dur - 30_000) Store.savePosition(this, key, 0L)
+            else if (pos > 10_000) Store.savePosition(this, key, pos / 1000)
+        }
     }
 
     // ---- Ecualizador (el de Android), solo para Mis MP3 ----
@@ -473,7 +607,10 @@ class PlaybackService : MediaLibraryService() {
             RadioHub.toWeb("window.onNativeCommand&&window.onNativeCommand('" + (if (dir > 0) "next" else "prev") + "')")
             return
         }
-        val favs = Store.favorites(this)
+        // Si la emisora no es favorita, recorrer su carpeta (Musicales, Regionales…)
+        var favs = Store.favorites(this)
+        if (favs.none { it.id == current?.id })
+            Store.catalog(this).firstOrNull { f -> f.stations.any { it.id == current?.id } }?.let { favs = it.stations }
         if (favs.isEmpty()) return
         val i = favs.indexOfFirst { it.id == current?.id }
         val n = if (i < 0) 0 else ((i + dir) % favs.size + favs.size) % favs.size
@@ -519,6 +656,7 @@ class PlaybackService : MediaLibraryService() {
         }
 
         override fun pause() {
+            main.removeCallbacks(retryRun)
             if (!localMode) userPausedAt = SystemClock.elapsedRealtime()
             super.pause()
         }
@@ -540,6 +678,11 @@ class PlaybackService : MediaLibraryService() {
             browser: MediaSession.ControllerInfo,
             mediaId: String
         ): ListenableFuture<LibraryResult<MediaItem>> {
+            if (mediaId == ROOT) return Futures.immediateFuture(LibraryResult.ofItem(folder(ROOT, "Mi Radio FM"), null))
+            if (mediaId == FAVS) return Futures.immediateFuture(LibraryResult.ofItem(folder(FAVS, "Favoritas"), null))
+            Store.catalog(this@PlaybackService).firstOrNull { it.id == mediaId }?.let {
+                return Futures.immediateFuture(LibraryResult.ofItem(folder(it.id, it.title), null))
+            }
             val st = findStation(mediaId)
                 ?: return Futures.immediateFuture(LibraryResult.ofError<MediaItem>(LibraryResult.RESULT_ERROR_BAD_VALUE))
             return Futures.immediateFuture(LibraryResult.ofItem(browseItem(st), null))
@@ -555,14 +698,19 @@ class PlaybackService : MediaLibraryService() {
         ): ListenableFuture<LibraryResult<ImmutableList<MediaItem>>> {
             val items: List<MediaItem> = when (parentId) {
                 ROOT -> {
-                    val list = mutableListOf(folder(FAVS, "Favoritas"))
-                    Store.last(this@PlaybackService)?.let { list.add(browseItem(it)) }
-                    list
+                    // Android Auto enseña hasta 4 carpetas como pestañas
+                    listOf(folder(FAVS, "Favoritas")) +
+                        Store.catalog(this@PlaybackService).map { folder(it.id, it.title) }
                 }
-                FAVS -> Store.favorites(this@PlaybackService).map { browseItem(it) }
-                else -> emptyList()
+                FAVS -> {
+                    val favs = Store.favorites(this@PlaybackService)
+                    val last = Store.last(this@PlaybackService)?.takeIf { l -> favs.none { it.id == l.id } }
+                    (favs + listOfNotNull(last)).map { browseItem(it) }
+                }
+                else -> Store.catalog(this@PlaybackService).firstOrNull { it.id == parentId }
+                    ?.stations?.map { browseItem(it) } ?: emptyList()
             }
-            return Futures.immediateFuture(LibraryResult.ofItemList(ImmutableList.copyOf(items), params))
+            return Futures.immediateFuture(LibraryResult.ofItemList(ImmutableList.copyOf(pageOf(items, page, pageSize)), params))
         }
 
         override fun onAddMediaItems(
@@ -600,9 +748,17 @@ class PlaybackService : MediaLibraryService() {
         }
     }
 
+    private fun pageOf(all: List<MediaItem>, page: Int, size: Int): List<MediaItem> {
+        val from = page.toLong() * size
+        if (from >= all.size) return emptyList()
+        return all.subList(from.toInt(), minOf(from + size, all.size.toLong()).toInt())
+    }
+
     companion object {
         private const val ROOT = "root"
         private const val FAVS = "favoritas"
+        private const val GIVE_UP_MS = 15 * 60_000L
+        private const val LONG_AUDIO_MS = 15 * 60_000L
         private val EQ_FREQS = doubleArrayOf(32.0, 64.0, 125.0, 250.0, 500.0, 1000.0, 2000.0, 4000.0, 8000.0, 16000.0)
     }
 }

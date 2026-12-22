@@ -6,7 +6,7 @@ Reproductor de radio online para el móvil y el ordenador, con más de 60 emisor
 
 👉 **Escúchala aquí:** https://eboke81.github.io/radioandroid/
 
-**Versión actual: 54** · ☕ [Apoya el proyecto en Ko-fi](https://ko-fi.com/eboke) o en [Buy Me a Coffee](https://buymeacoffee.com/eboke)
+**Versión actual: 55** · ☕ [Apoya el proyecto en Ko-fi](https://ko-fi.com/eboke) o en [Buy Me a Coffee](https://buymeacoffee.com/eboke)
 
 ---
 
@@ -115,7 +115,10 @@ Además de la versión web, hay una **app nativa para Android** que se comporta 
 - **Sigue sonando aunque cierres la app** desde las apps recientes.
 - **El botón del auricular la vuelve a poner en marcha** aunque la app esté cerrada, con la última emisora que escuchaste. Igual con el botón de reproducir de la pantalla de bloqueo.
 - Reproductor en la **notificación y la pantalla de bloqueo**, con logo, emisora y canción, y botones de **anterior / siguiente** para cambiar de favorita.
-- Compatible con **Android Auto**: tus favoritas aparecen en el coche.
+- Compatible con **Android Auto**: Favoritas, Musicales, Generalistas y Regionales en el coche.
+- Si se pierde la conexión (un túnel, un ascensor), **sigue intentándolo hasta 15 minutos** y vuelve sola.
+- El **temporizador de apagado** funciona aunque cierres la app.
+- **Avisa cuando hay un APK nuevo**, con botón para descargarlo.
 - Por dentro es la misma app que la web, así que recibe las novedades sin reinstalar.
 
 **Cómo instalarla:**
@@ -164,6 +167,7 @@ Compartirla con tus amigos también ayuda muchísimo 🙌
 
 ## 📝 Novedades recientes
 
+- **Versión 55**: abre más rápido y también sin conexión; el temporizador apaga a su hora; al abrir la app ya no se corta el MP3 que suena de fondo; más seguridad al cargar enlaces y copias. Con el APK nuevo, además: la radio aguanta los cortes de internet, el temporizador funciona con la app cerrada, todas las emisoras en Android Auto y aviso cuando haya otro APK.
 - **Versión 54**: en audios largos (podcasts, audiolibros, más de 15 minutos) recuerda por dónde ibas en cada uno; y al abrir la app continúa justo donde lo dejaste aunque siguiera sonando con la app cerrada.
 - **Versión 53**: velocidad de reproducción en Mis MP3 (de 0,25× a 2×), con el botón junto a la barra de progreso.
 - **Versión 52**: en la app de Android, la carpeta de música se elige una sola vez y Android la recuerda.

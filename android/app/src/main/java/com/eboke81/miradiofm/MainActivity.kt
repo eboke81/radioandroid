@@ -5,6 +5,8 @@ import android.content.ComponentName
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
+import android.view.ViewGroup
+import android.webkit.RenderProcessGoneDetail
 import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
@@ -24,6 +26,8 @@ import java.lang.ref.WeakReference
 class MainActivity : ComponentActivity() {
 
     private lateinit var web: WebView
+    private var webDead = false
+    private var visible = false
     private var fileCallback: ValueCallback<Array<Uri>>? = null
     private var controllerFuture: ListenableFuture<MediaController>? = null
 
@@ -64,9 +68,9 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    /** Crea la parte web. Se puede volver a llamar si Android la cierra por falta de memoria. */
     @SuppressLint("SetJavaScriptEnabled")
-    override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
+    private fun createWeb() {
         web = WebView(this)
         web.setBackgroundColor(0xFF070B14.toInt())
         setContentView(web)
@@ -90,6 +94,18 @@ class MainActivity : ComponentActivity() {
         web.addJavascriptInterface(RadioBridge(this), "AndroidRadio")
 
         web.webViewClient = object : WebViewClient() {
+            // Sin esto, si Android cierra la parte web para liberar memoria se caería la app entera (y la radio)
+            override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
+                if (view !== web) return true
+                RadioHub.web = null
+                webDead = true
+                fileCallback = null
+                (view.parent as? ViewGroup)?.removeView(view)
+                view.destroy()
+                if (visible) { createWeb(); web.loadUrl(START_URL) }     // si no, al volver a la app
+                return true
+            }
+
             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
                 val u = request.url
                 if (u.host == HOST) return false
@@ -120,10 +136,17 @@ class MainActivity : ComponentActivity() {
             }
         }
         RadioHub.web = WeakReference(web)
+        webDead = false
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        createWeb()
 
         // Atrás: primero cierra ventanas de la web; si no hay, la app va al fondo (la radio sigue)
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
+                if (webDead) { moveTaskToBack(true); return }
                 web.evaluateJavascript("(window.nativeBack&&window.nativeBack())?1:0") { r ->
                     if (r != "1") { if (web.canGoBack()) web.goBack() else moveTaskToBack(true) }
                 }
@@ -141,11 +164,13 @@ class MainActivity : ComponentActivity() {
 
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
-        web.saveState(outState)
+        if (!webDead) web.saveState(outState)
     }
 
     override fun onStart() {
         super.onStart()
+        visible = true
+        if (webDead) { createWeb(); web.loadUrl(START_URL) }
         // Conectarse al reproductor (lo crea si no existe)
         controllerFuture = MediaController.Builder(
             this, SessionToken(this, ComponentName(this, PlaybackService::class.java))
@@ -153,14 +178,15 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onStop() {
+        visible = false
         controllerFuture?.let { MediaController.releaseFuture(it) }
         controllerFuture = null
         super.onStop()
     }
 
     override fun onDestroy() {
-        RadioHub.web = null
-        web.destroy()
+        if (RadioHub.web?.get() === web) RadioHub.web = null
+        if (!webDead) web.destroy()
         super.onDestroy()
     }
 

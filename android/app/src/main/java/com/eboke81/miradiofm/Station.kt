@@ -28,6 +28,9 @@ data class Station(
     }
 }
 
+/** Una carpeta de emisoras (Musicales, Generalistas, Regionales). */
+data class Folder(val id: String, val title: String, val stations: List<Station>)
+
 /** Lo que Android recuerda aunque se cierre la app: última emisora, favoritas y volumen. */
 object Store {
     private fun prefs(c: Context) = c.getSharedPreferences("radio", Context.MODE_PRIVATE)
@@ -51,6 +54,18 @@ object Store {
             (0 until a.length()).mapNotNull { Station.fromJson(a.optJSONObject(it)) }
         } catch (e: Exception) { emptyList() }
     }
+
+    // ---- Todas las emisoras por carpetas, para Android Auto: [{id, title, stations:[…]}] ----
+    fun saveCatalog(c: Context, json: String) { prefs(c).edit().putString("catalog", json).apply() }
+    fun catalog(c: Context): List<Folder> = try {
+        val a = JSONArray(prefs(c).getString("catalog", "[]"))
+        (0 until a.length()).mapNotNull { i ->
+            val o = a.optJSONObject(i) ?: return@mapNotNull null
+            val st = o.optJSONArray("stations") ?: JSONArray()
+            Folder("cat:" + o.optString("id"), o.optString("title"),
+                (0 until st.length()).mapNotNull { Station.fromJson(st.optJSONObject(it)) })
+        }.filter { it.stations.isNotEmpty() }
+    } catch (e: Exception) { emptyList() }
 
     fun saveVolume(c: Context, v: Float) {
         prefs(c).edit().putFloat("vol", v).apply()
@@ -76,6 +91,16 @@ object Store {
     }
     fun localIndex(c: Context): Int = prefs(c).getInt("li", 0)
     fun localPos(c: Context): Long = prefs(c).getLong("lp", 0L)
+
+    // Por dónde ibas en cada audio largo (podcasts…), aunque suene con la app cerrada
+    private fun positions(c: Context) = c.getSharedPreferences("positions", Context.MODE_PRIVATE)
+    fun savePosition(c: Context, key: String, seconds: Long) { positions(c).edit().putLong(key, seconds).apply() }
+    fun positionsJson(c: Context): String {
+        val o = JSONObject()
+        positions(c).all.forEach { (k, v) -> if (v is Long) o.put(k, v) }
+        return o.toString()
+    }
+    fun clearPositions(c: Context) { positions(c).edit().clear().apply() }
 
     fun saveSpeed(c: Context, v: Float) { prefs(c).edit().putFloat("speed", v).apply() }
     fun speed(c: Context): Float = prefs(c).getFloat("speed", 1f)

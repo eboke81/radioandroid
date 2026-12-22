@@ -125,16 +125,27 @@ object LocalFiles {
             Regex("\\.(mp3|m4a|aac|ogg|oga|opus|flac|wav|wma)$", RegexOption.IGNORE_CASE).containsMatchIn(name)
 }
 
-/** Una canción de la cola tal como la manda la web. */
-data class LocalTrack(val key: String, val title: String, val artist: String, val album: String) {
+/** Una canción de la cola tal como la manda la web. Con "url" es un episodio de podcast (de internet o descargado). */
+data class LocalTrack(
+    val key: String, val title: String, val artist: String, val album: String,
+    val url: String = "", val art: String = ""
+) {
     fun toJson(): JSONObject = JSONObject().put("key", key).put("title", title).put("artist", artist).put("album", album)
+        .also { if (url.isNotBlank()) it.put("url", url) }
+        .also { if (art.isNotBlank()) it.put("art", art) }
+
+    /** De dónde sale el sonido: archivo del móvil, episodio descargado o internet. */
+    fun source(c: Context): Uri? =
+        if (url.startsWith("http")) Podcasts.localFile(c, key) ?: Uri.parse(url)
+        else LocalFiles.uri(c, key)
 
     companion object {
         fun fromJson(o: JSONObject?): LocalTrack? {
             if (o == null) return null
             val k = o.optString("key")
             if (k.isBlank()) return null
-            return LocalTrack(k, o.optString("title", k.substringBefore('|')), o.optString("artist"), o.optString("album"))
+            return LocalTrack(k, o.optString("title", k.substringBefore('|')), o.optString("artist"), o.optString("album"),
+                o.optString("url"), o.optString("art"))
         }
     }
 }
